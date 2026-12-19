@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🌲 탑다운 2D 숲속 슈팅 - 씬 루프 확장판</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        body {
+            background-color: #121814;
+            color: #e8f5e9;
+            font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 960px;
+            height: 640px;
+            border: 3px solid #2e7d32;
+            border-radius: 12px;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.7);
+            overflow: hidden;
+            background: #1b2e20;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(14, 24, 17, 0.88);
+            backdrop-filter: blur(4px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 32px;
+            text-align: center;
+            z-index: 10;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            font-size: 40px;
+            color: #81c784;
+            margin-bottom: 12px;
+            text-shadow: 0 3px 10px rgba(0,0,0,0.6);
+        }
+        h2 {
+            font-size: 32px;
+            color: #a5d6a7;
+            margin-bottom: 16px;
+        }
+        p.subtitle {
+            font-size: 16px;
+            color: #c8e6c9;
+            margin-bottom: 24px;
+            line-height: 1.6;
+        }
+        .controls-box {
+            background: rgba(38, 64, 45, 0.7);
+            border: 1px solid #4caf50;
+            border-radius: 8px;
+            padding: 16px 24px;
+            margin-bottom: 28px;
+            font-size: 14px;
+            line-height: 1.8;
+            color: #e8f5e9;
+        }
+        .btn {
+            background: linear-gradient(180deg, #43a047, #2e7d32);
+            color: #fff;
+            border: 2px solid #81c784;
+            padding: 14px 36px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.12s, filter 0.12s;
+            margin: 6px;
+        }
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            filter: brightness(1.12);
+        }
+        .btn:active:not(:disabled) {
+            transform: translateY(0);
+        }
+        .btn:disabled {
+            background: #424242;
+            border-color: #616161;
+            color: #9e9e9e;
+            cursor: not-allowed;
+        }
+        .btn-secondary {
+            background: linear-gradient(180deg, #ffb300, #f57c00);
+            border-color: #ffe082;
+            color: #1b1b1b;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px 24px;
+            background: rgba(27, 46, 32, 0.85);
+            border: 1px solid #4caf50;
+            border-radius: 8px;
+            padding: 20px 32px;
+            margin-bottom: 28px;
+            font-size: 17px;
+            text-align: left;
+        }
+        .shop-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 780px;
+            margin-bottom: 18px;
+            padding: 10px 18px;
+            background: rgba(38, 64, 45, 0.8);
+            border-radius: 8px;
+            border: 1px solid #66bb6a;
+        }
+        .gold-badge {
+            font-size: 20px;
+            font-weight: bold;
+            color: #ffd54f;
+        }
+        .shop-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 16px;
+            width: 100%;
+            max-width: 780px;
+            margin-bottom: 24px;
+        }
+        .shop-card {
+            background: rgba(28, 48, 34, 0.92);
+            border: 1px solid #4caf50;
+            border-radius: 10px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            text-align: left;
+        }
+        .shop-card h3 {
+            font-size: 18px;
+            color: #a5d6a7;
+            margin-bottom: 6px;
+        }
+        .shop-card p {
+            font-size: 13px;
+            color: #cfd8dc;
+            margin-bottom: 12px;
+            line-height: 1.4;
+        }
+        .shop-card-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .shop-btn {
+            padding: 8px 16px;
+            font-size: 14px;
+            margin: 0;
+        }
+        #hud {
+            position: absolute;
+            top: 14px;
+            left: 16px;
+            right: 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 5;
+            font-size: 15px;
+            font-weight: bold;
+            text-shadow: 1px 1px 3px #000;
+        }
+        .hud-pill {
+            background: rgba(15, 25, 18, 0.75);
+            border: 1px solid #4caf50;
+            padding: 6px 14px;
+            border-radius: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <canvas id="gameCanvas" width="960" height="640"></canvas>
+
+    <!-- 인게임 HUD -->
+    <div id="hud" class="hidden">
+        <div class="hud-pill" id="hud-left">STAGE 1 | HP: 100/100</div>
+        <div class="hud-pill" id="hud-center">남은 적: 0</div>
+        <div class="hud-pill" id="hud-right">GOLD: 0 | DASH: 준비됨</div>
+    </div>
+
+    <!-- 1. 타이틀 장면 (TITLE) -->
+    <div id="scene-title" class="overlay">
+        <h1>🌲 탑다운 2D 숲속 슈팅</h1>
+        <p class="subtitle">Input - Update - Render 루프 기반 &amp; 스테이지 순환 슈팅 게임</p>
+        <div class="controls-box">
+            <strong>[조작 방법]</strong><br>
+            WASD: 이동 &nbsp;|&nbsp; Shift: 대시 (Dash, 무적 판정)<br>
+            좌클릭: 연발 사격 &nbsp;|&nbsp; 우클릭: 산탄(특수) 사격<br>
+            ※ <strong>바위</strong>: 이동 &amp; 총알 모두 막힘 &nbsp;/&nbsp; <strong>나무</strong>: 이동은 막히나 총알은 통과
+        </div>
+        <button class="btn" id="btn-start-game">게임 시작 (STAGE 1)</button>
+    </div>
+
+    <!-- 3. 결과 장면 (RESULT) -->
+    <div id="scene-result" class="overlay hidden">
+        <h2 id="result-title">🎉 스테이지 클리어!</h2>
+        <p class="subtitle" id="result-subtitle">숲속의 적들을 모두 물리쳤습니다.</p>
+        <div class="stats-grid" id="result-stats"></div>
+        <div>
+            <button class="btn btn-secondary" id="btn-to-shop">상점으로 이동 🛒</button>
+            <button class="btn" id="btn-retry-title" style="display:none;">타이틀로 돌아가기</button>
+        </div>
+    </div>
+
+    <!-- 4. 상점 장면 (SHOP) -->
+    <div id="scene-shop" class="overlay hidden">
+        <h2>🛒 숲속 보급 상점</h2>
+        <div class="shop-header">
+            <span id="shop-stage-info">다음 목표: STAGE 2</span>
+            <span class="gold-badge" id="shop-gold">보유 골드: 0 G</span>
+        </div>
+        <div class="shop-grid" id="shop-items"></div>
+        <button class="btn" id="btn-next-stage">다음 스테이지 출격 ⚔️</button>
+    </div>
+</div>
+
+<script>
+(() => {
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const SceneState = {
+        TITLE: 'TITLE',
+        GAME: 'GAME',
+        RESULT: 'RESULT',
+        SHOP: 'SHOP'
+    };
+
+    let currentScene = SceneState.TITLE;
+
+    const hudEl = document.getElementById('hud');
+    const hudLeft = document.getElementById('hud-left');
+    const hudCenter = document.getElementById('hud-center');
+    const hudRight = document.getElementById('hud-right');
+
+    const sceneTitleEl = document.getElementById('scene-title');
+    const sceneResultEl = document.getElementById('scene-result');
+    const sceneShopEl = document.getElementById('scene-shop');
+
+    const progression = {
+        stage: 1,
+        gold: 0,
+        totalKills: 0,
+        stageKills: 0,
+        stageGoldEarned: 0,
+        cleared: false,
+        upgrades: {
+            maxHpLv: 0,
+            fireRateLv: 0,
+            damageLv: 0,
+            shotgunLv: 0
+        }
+    };
+
+    const shopCatalog = [
+        {
+            id: 'hp',
+            name: '❤️ 최대 체력 강화 & 회복',
+            desc: '최대 체력이 +25 증가하고 체력을 모두 회복합니다.',
+            baseCost: 50,
+            costStep: 30,
+            maxLv: 5,
+            getLv: () => progression.upgrades.maxHpLv,
+            buy: () => {
+                progression.upgrades.maxHpLv++;
+                player.maxHp = 100 + progression.upgrades.maxHpLv * 25;
+                player.hp = player.maxHp;
+            }
+        },
+        {
+            id: 'damage',
+            name: '🔥 탄환 화력 강화',
+            desc: '기본 연발 및 산탄의 공격력이 +8 증가합니다.',
+            baseCost: 60,
+            costStep: 40,
+            maxLv: 5,
+            getLv: () => progression.upgrades.damageLv,
+            buy: () => {
+                progression.upgrades.damageLv++;
+            }
+        },
+        {
+            id: 'firerate',
+            name: '⚡ 연사 속도 강화',
+            desc: '좌클릭 연발 사격의 재장전 대기시간이 12% 감소합니다.',
+            baseCost: 55,
+            costStep: 35,
+            maxLv: 5,
+            getLv: () => progression.upgrades.fireRateLv,
+            buy: () => {
+                progression.upgrades.fireRateLv++;
+            }
+        },
+        {
+            id: 'shotgun',
+            name: '💥 산탄(우클릭) 확산 확장',
+            desc: '우클릭 특수 산탄의 발사 탄환 수가 +2발 증가합니다.',
+            baseCost: 75,
+            costStep: 50,
+            maxLv: 4,
+            getLv: () => progression.upgrades.shotgunLv,
+            buy: () => {
+                progression.upgrades.shotgunLv++;
+            }
+        }
+    ];
+
+    const input = {
+        keys: {},
+        mouseX: W / 2,
+        mouseY: H / 2,
+        leftDown: false,
+        rightClicked: false
+    };
+
+    window.addEventListener('keydown', (e) => {
+        input.keys[e.code] = true;
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+            tryDash();
+        }
+    });
+    window.addEventListener('keyup', (e) => {
+        input.keys[e.code] = false;
+    });
+    canvas.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        input.mouseX = (e.clientX - rect.left) * (W / rect.width);
+        input.mouseY = (e.clientY - rect.top) * (H / rect.height);
+    });
+    canvas.addEventListener('mousedown', (e) => {
+        if (currentScene !== SceneState.GAME) return;
+        if (e.button === 0) input.leftDown = true;
+        if (e.button === 2) input.rightClicked = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+        if (e.button === 0) input.leftDown = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    const player = {
+        x: W / 2,
+        y: H / 2,
+        r: 16,
+        speed: 230,
+        hp: 100,
+        maxHp: 100,
+        fireCooldown: 0,
+        shotgunCooldown: 0,
+        dashTimer: 0,
+        dashCooldown: 0,
+        dashDirX: 0,
+        dashDirY: 0,
+        invulnTimer: 0
+    };
+
+    let obstacles = [];
+    let bullets = [];
+    let enemies = [];
+    let particles = [];
+    let spawnQueue = 0;
+    let spawnTimer = 0;
+
+    function switchScene(nextScene) {
+        currentScene = nextScene;
+        sceneTitleEl.classList.add('hidden');
+        sceneResultEl.classList.add('hidden');
+        sceneShopEl.classList.add('hidden');
+        hudEl.classList.add('hidden');
+        input.leftDown = false;
+        input.rightClicked = false;
+
+        if (nextScene === SceneState.TITLE) {
+            sceneTitleEl.classList.remove('hidden');
+        } else if (nextScene === SceneState.GAME) {
+            hudEl.classList.remove('hidden');
+            initStage(progression.stage);
+        } else if (nextScene === SceneState.RESULT) {
+            renderResultScene();
+            sceneResultEl.classList.remove('hidden');
+        } else if (nextScene === SceneState.SHOP) {
+            renderShopScene();
+            sceneShopEl.classList.remove('hidden');
+        }
+    }
+
+    function resetFullGame() {
+        progression.stage = 1;
+        progression.gold = 0;
+        progression.totalKills = 0;
+        progression.upgrades = { maxHpLv: 0, fireRateLv: 0, damageLv: 0, shotgunLv: 0 };
+        player.maxHp = 100;
+        player.hp = 100;
+    }
+
+    function initStage(stageNum) {
+        player.x = W / 2;
+        player.y = H / 2;
+        player.hp = Math.min(player.maxHp, player.hp + 20);
+        player.fireCooldown = 0;
+        player.shotgunCooldown = 0;
+        player.dashTimer = 0;
+        player.dashCooldown = 0;
+        player.invulnTimer = 0.5;
+
+        bullets = [];
+        enemies = [];
+        particles = [];
+        obstacles = [];
+
+        progression.stageKills = 0;
+        progression.stageGoldEarned = 0;
+        progression.cleared = false;
+
+        const obstacleCount = 12 + Math.min(8, stageNum);
+        for (let i = 0; i < obstacleCount; i++) {
+            let ox, oy, r, valid;
+            let tries = 0;
+            do {
+                valid = true;
+                r = 22 + Math.random() * 16;
+                ox = 70 + Math.random() * (W - 140);
+                oy = 70 + Math.random() * (H - 140);
+                if (Math.hypot(ox - player.x, oy - player.y) < 110) valid = false;
+                for (const ob of obstacles) {
+                    if (Math.hypot(ox - ob.x, oy - ob.y) < r + ob.r + 24) {
+                        valid = false;
+                        break;
+                    }
+                }
+                tries++;
+            } while (!valid && tries < 50);
+
+            if (valid) {
+                obstacles.push({
+                    x: ox,
+                    y: oy,
+                    r,
+                    type: i % 2 === 0 ? 'rock' : 'tree'
+                });
+            }
+        }
+
+        spawnQueue = 6 + stageNum * 4;
+        spawnTimer = 0.3;
+    }
+
+    function spawnEnemy() {
+        const edge = Math.floor(Math.random() * 4);
+        let ex, ey;
+        if (edge === 0) { ex = Math.random() * W; ey = -20; }
+        else if (edge === 1) { ex = W + 20; ey = Math.random() * H; }
+        else if (edge === 2) { ex = Math.random() * W; ey = H + 20; }
+        else { ex = -20; ey = Math.random() * H; }
+
+        const stageScale = 1 + (progression.stage - 1) * 0.22;
+        const isFast = Math.random() < 0.28 && progression.stage >= 2;
+        const isTank = Math.random() < 0.2 && progression.stage >= 3;
+
+        let r = 15, speed = 85 + Math.random() * 25, hp = Math.round(35 * stageScale), gold = 12, color = '#ef5350';
+        if (isTank) {
+            r = 23; speed = 58; hp = Math.round(90 * stageScale); gold = 28; color = '#8e24aa';
+        } else if (isFast) {
+            r = 12; speed = 135; hp = Math.round(24 * stageScale); gold = 16; color = '#ffa726';
+        }
+
+        enemies.push({ x: ex, y: ey, r, speed, hp, maxHp: hp, gold, color });
+    }
+
+    function tryDash() {
+        if (currentScene !== SceneState.GAME) return;
+        if (player.dashCooldown > 0 || player.dashTimer > 0) return;
+
+        let dx = 0, dy = 0;
+        if (input.keys['KeyW']) dy -= 1;
+        if (input.keys['KeyS']) dy += 1;
+        if (input.keys['KeyA']) dx -= 1;
+        if (input.keys['KeyD']) dx += 1;
+
+        if (dx === 0 && dy === 0) {
+            const angle = Math.atan2(input.mouseY - player.y, input.mouseX - player.x);
+            dx = Math.cos(angle);
+            dy = Math.sin(angle);
+        } else {
+            const len = Math.hypot(dx, dy);
+            dx /= len;
+            dy /= len;
+        }
+
+        player.dashDirX = dx;
+        player.dashDirY = dy;
+        player.dashTimer = 0.16;
+        player.dashCooldown = 1.4;
+        player.invulnTimer = 0.22;
+        spawnParticles(player.x, player.y, '#81c784', 10);
+    }
+
+    function spawnParticles(x, y, color, count) {
+        for (let i = 0; i < count; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 40 + Math.random() * 140;
+            particles.push({
+                x, y,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                life: 0.25 + Math.random() * 0.25,
+                maxLife: 0.5,
+                color,
+                size: 2 + Math.random() * 3
+            });
+        }
+    }
+
+    function resolveCircleObstacle(entity) {
+        for (const ob of obstacles) {
+            const dx = entity.x - ob.x;
+            const dy = entity.y - ob.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = entity.r + ob.r;
+            if (dist < minDist && dist > 0.001) {
+                const overlap = minDist - dist;
+                entity.x += (dx / dist) * overlap;
+                entity.y += (dy / dist) * overlap;
+            }
+        }
+    }
+
+    function update(dt) {
+        if (currentScene !== SceneState.GAME) return;
+
+        player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+        player.shotgunCooldown = Math.max(0, player.shotgunCooldown - dt);
+        player.dashCooldown = Math.max(0, player.dashCooldown - dt);
+        player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+
+        if (player.dashTimer > 0) {
+            player.dashTimer -= dt;
+            player.x += player.dashDirX * 620 * dt;
+            player.y += player.dashDirY * 620 * dt;
+        } else {
+            let mx = 0, my = 0;
+            if (input.keys['KeyW']) my -= 1;
+            if (input.keys['KeyS']) my += 1;
+            if (input.keys['KeyA']) mx -= 1;
+            if (input.keys['KeyD']) mx += 1;
+            if (mx !== 0 || my !== 0) {
+                const len = Math.hypot(mx, my);
+                player.x += (mx / len) * player.speed * dt;
+                player.y += (my / len) * player.speed * dt;
+            }
+        }
+
+        player.x = Math.max(player.r, Math.min(W - player.r, player.x));
+        player.y = Math.max(player.r, Math.min(H - player.r, player.y));
+        resolveCircleObstacle(player);
+
+        const aimAngle = Math.atan2(input.mouseY - player.y, input.mouseX - player.x);
+        const baseDamage = 18 + progression.upgrades.damageLv * 8;
+        const fireInterval = Math.max(0.07, 0.18 * Math.pow(0.88, progression.upgrades.fireRateLv));
+
+        if (input.leftDown && player.fireCooldown <= 0) {
+            player.fireCooldown = fireInterval;
+            const spread = (Math.random() - 0.5) * 0.06;
+            const ang = aimAngle + spread;
+            bullets.push({
+                x: player.x + Math.cos(ang) * (player.r + 6),
+                y: player.y + Math.sin(ang) * (player.r + 6),
+                vx: Math.cos(ang) * 580,
+                vy: Math.sin(ang) * 580,
+                r: 4,
+                damage: baseDamage,
+                life: 1.4,
+                isSpecial: false
+            });
+        }
+
+        if (input.rightClicked) {
+            input.rightClicked = false;
+            if (player.shotgunCooldown <= 0) {
+                player.shotgunCooldown = 1.6;
+                const pellets = 5 + progression.upgrades.shotgunLv * 2;
+                const arc = 0.42;
+                for (let i = 0; i < pellets; i++) {
+                    const ratio = pellets === 1 ? 0 : (i / (pellets - 1)) - 0.5;
+                    const ang = aimAngle + ratio * arc;
+                    bullets.push({
+                        x: player.x + Math.cos(ang) * (player.r + 6),
+                        y: player.y + Math.sin(ang) * (player.r + 6),
+                        vx: Math.cos(ang) * 500,
+                        vy: Math.sin(ang) * 500,
+                        r: 5,
+                        damage: Math.round(baseDamage * 0.8),
+                        life: 0.65,
+                        isSpecial: true
+                    });
+                }
+                spawnParticles(player.x + Math.cos(aimAngle) * 18, player.y + Math.sin(aimAngle) * 18, '#ffd54f', 8);
+            }
+        }
+
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            const b = bullets[i];
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            b.life -= dt;
+
+            let hitRock = false;
+            for (const ob of obstacles) {
+                if (ob.type === 'rock') {
+                    if (Math.hypot(b.x - ob.x, b.y - ob.y) < b.r + ob.r) {
+                        hitRock = true;
+                        spawnParticles(b.x, b.y, '#b0bec5', 5);
+                        break;
+                    }
+                }
+            }
+
+            if (hitRock || b.life <= 0 || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) {
+                bullets.splice(i, 1);
+            }
+        }
+
+        if (spawnQueue > 0) {
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                spawnEnemy();
+                spawnQueue--;
+                spawnTimer = Math.max(0.35, 1.1 - progression.stage * 0.08);
+            }
+        }
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            const ang = Math.atan2(player.y - e.y, player.x - e.x);
+            e.x += Math.cos(ang) * e.speed * dt;
+            e.y += Math.sin(ang) * e.speed * dt;
+            resolveCircleObstacle(e);
+
+            for (let j = bullets.length - 1; j >= 0; j--) {
+                const b = bullets[j];
+                if (Math.hypot(b.x - e.x, b.y - e.y) < b.r + e.r) {
+                    e.hp -= b.damage;
+                    spawnParticles(b.x, b.y, b.isSpecial ? '#ffd54f' : '#ff8a80', 4);
+                    bullets.splice(j, 1);
+                    if (e.hp <= 0) break;
+                }
+            }
+
+            if (e.hp <= 0) {
+                spawnParticles(e.x, e.y, e.color, 14);
+                progression.gold += e.gold;
+                progression.stageGoldEarned += e.gold;
+                progression.totalKills++;
+                progression.stageKills++;
+                enemies.splice(i, 1);
+                continue;
+            }
+
+            if (Math.hypot(player.x - e.x, player.y - e.y) < player.r + e.r) {
+                if (player.invulnTimer <= 0) {
+                    player.hp = Math.max(0, player.hp - 15);
+                    player.invulnTimer = 0.7;
+                    spawnParticles(player.x, player.y, '#ef5350', 12);
+                    if (player.hp <= 0) {
+                        progression.cleared = false;
+                        switchScene(SceneState.RESULT);
+                        return;
+                    }
+                }
+            }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        if (spawnQueue === 0 && enemies.length === 0) {
+            const clearBonus = 30 + progression.stage * 15;
+            progression.gold += clearBonus;
+            progression.stageGoldEarned += clearBonus;
+            progression.cleared = true;
+            switchScene(SceneState.RESULT);
+            return;
+        }
+
+        const dashStatus = player.dashCooldown > 0 ? `${player.dashCooldown.toFixed(1)}s` : '준비됨';
+        const shotgunStatus = player.shotgunCooldown > 0 ? `${player.shotgunCooldown.toFixed(1)}s` : 'OK';
+        hudLeft.textContent = `STAGE ${progression.stage} | HP: ${player.hp}/${player.maxHp}`;
+        hudCenter.textContent = `남은 적: ${spawnQueue + enemies.length}`;
+        hudRight.textContent = `GOLD: ${progression.gold}G | 대시: ${dashStatus} | 산탄: ${shotgunStatus}`;
+    }
+
+    function render() {
+        ctx.fillStyle = '#1e3524';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+        ctx.lineWidth = 1;
+        const grid = 48;
+        for (let x = 0; x < W; x += grid) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+        }
+        for (let y = 0; y < H; y += grid) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
+
+        for (const ob of obstacles) {
+            if (ob.type === 'rock') {
+                ctx.fillStyle = '#546e7a';
+                ctx.beginPath();
+                ctx.arc(ob.x, ob.y, ob.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#37474f';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                ctx.fillStyle = '#78909c';
+                ctx.beginPath();
+                ctx.arc(ob.x - ob.r * 0.25, ob.y - ob.r * 0.25, ob.r * 0.45, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        for (const b of bullets) {
+            ctx.fillStyle = b.isSpecial ? '#ffd54f' : '#80deea';
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        for (const e of enemies) {
+            ctx.fillStyle = e.color;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#212121';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const barW = e.r * 2;
+            const hpRatio = Math.max(0, e.hp / e.maxHp);
+            ctx.fillStyle = 'rgba(0,0,0,0.6)';
+            ctx.fillRect(e.x - e.r, e.y - e.r - 10, barW, 5);
+            ctx.fillStyle = '#66bb6a';
+            ctx.fillRect(e.x - e.r, e.y - e.r - 10, barW * hpRatio, 5);
+        }
+
+        if (currentScene === SceneState.GAME) {
+            ctx.save();
+            if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 20) % 2 === 0) {
+                ctx.globalAlpha = 0.55;
+            }
+            const aimAngle = Math.atan2(input.mouseY - player.y, input.mouseX - player.x);
+            ctx.strokeStyle = 'rgba(129, 199, 132, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y);
+            ctx.lineTo(player.x + Math.cos(aimAngle) * 42, player.y + Math.sin(aimAngle) * 42);
+            ctx.stroke();
+
+            ctx.fillStyle = '#4caf50';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#e8f5e9';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.fillStyle = '#cfd8dc';
+            ctx.beginPath();
+            ctx.arc(
+                player.x + Math.cos(aimAngle) * (player.r - 2),
+                player.y + Math.sin(aimAngle) * (player.r - 2),
+                5, 0, Math.PI * 2
+            );
+            ctx.fill();
+            ctx.restore();
+        }
+
+        for (const ob of obstacles) {
+            if (ob.type === 'tree') {
+                ctx.fillStyle = '#5d4037';
+                ctx.beginPath();
+                ctx.arc(ob.x, ob.y, ob.r * 0.55, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(46, 125, 50, 0.78)';
+                ctx.beginPath();
+                ctx.arc(ob.x, ob.y, ob.r * 1.15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#1b5e20';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        }
+
+        for (const p of particles) {
+            ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    }
+
+    function renderResultScene() {
+        const titleEl = document.getElementById('result-title');
+        const subEl = document.getElementById('result-subtitle');
+        const statsEl = document.getElementById('result-stats');
+        const btnShop = document.getElementById('btn-to-shop');
+        const btnRetry = document.getElementById('btn-retry-title');
+
+        if (progression.cleared) {
+            titleEl.textContent = `🎉 STAGE ${progression.stage} 클리어!`;
+            titleEl.style.color = '#81c784';
+            subEl.textContent = '보급 상점에서 장비를 강화하고 다음 스테이지로 이동하세요.';
+            btnShop.style.display = 'inline-block';
+            btnRetry.style.display = 'none';
+        } else {
+            titleEl.textContent = `💀 STAGE ${progression.stage} 작전 실패`;
+            titleEl.style.color = '#ef5350';
+            subEl.textContent = '체력이 모두 소진되었습니다. 타이틀에서 다시 도전할 수 있습니다.';
+            btnShop.style.display = 'none';
+            btnRetry.style.display = 'inline-block';
+        }
+
+        statsEl.innerHTML = `
+            <div>도달 스테이지: <strong>STAGE ${progression.stage}</strong></div>
+            <div>이번 스테이지 처치: <strong>${progression.stageKills} 마리</strong></div>
+            <div>누적 처치 수: <strong>${progression.totalKills} 마리</strong></div>
+            <div>획득 골드: <strong>+${progression.stageGoldEarned} G</strong></div>
+            <div>현재 보유 골드: <strong style="color:#ffd54f;">${progression.gold} G</strong></div>
+            <div>남은 체력: <strong>${player.hp} / ${player.maxHp}</strong></div>
+        `;
+    }
+
+    function renderShopScene() {
+        document.getElementById('shop-stage-info').textContent = `다음 목표: STAGE ${progression.stage + 1}`;
+        document.getElementById('shop-gold').textContent = `보유 골드: ${progression.gold} G`;
+
+        const container = document.getElementById('shop-items');
+        container.innerHTML = '';
+
+        for (const item of shopCatalog) {
+            const lv = item.getLv();
+            const isMax = lv >= item.maxLv;
+            const cost = item.baseCost + lv * item.costStep;
+            const canBuy = !isMax && progression.gold >= cost;
+
+            const card = document.createElement('div');
+            card.className = 'shop-card';
+            card.innerHTML = `
+                <div>
+                    <h3>${item.name}</h3>
+                    <p>${item.desc}</p>
+                </div>
+                <div class="shop-card-footer">
+                    <span>레벨: <strong>Lv.${lv} / ${item.maxLv}</strong></span>
+                    <button class="btn shop-btn" ${canBuy ? '' : 'disabled'}>
+                        ${isMax ? 'MAX 완료' : `구매 (${cost} G)`}
+                    </button>
+                </div>
+            `;
+
+            const btn = card.querySelector('button');
+            btn.addEventListener('click', () => {
+                if (progression.gold >= cost && item.getLv() < item.maxLv) {
+                    progression.gold -= cost;
+                    item.buy();
+                    renderShopScene();
+                }
+            });
+
+            container.appendChild(card);
+        }
+    }
+
+    document.getElementById('btn-start-game').addEventListener('click', () => {
+        resetFullGame();
+        switchScene(SceneState.GAME);
+    });
+
+    document.getElementById('btn-to-shop').addEventListener('click', () => {
+        switchScene(SceneState.SHOP);
+    });
+
+    document.getElementById('btn-next-stage').addEventListener('click', () => {
+        progression.stage++;
+        switchScene(SceneState.GAME);
+    });
+
+    document.getElementById('btn-retry-title').addEventListener('click', () => {
+        switchScene(SceneState.TITLE);
+    });
+
+    let lastTime = performance.now();
+    function gameLoop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        update(dt);
+        render();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    switchScene(SceneState.TITLE);
+    requestAnimationFrame(gameLoop);
+})();
+</script>
+</body>
+</html>
