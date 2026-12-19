@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>2D 충돌 알고리즘 전환 아레나 (AABB / Circle / SAT)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #hud-top {
+    width: 960px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    padding: 12px 18px;
+  }
+  .mode-group {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .mode-btn {
+    background: #21262d;
+    color: #8b949e;
+    border: 1px solid #30363d;
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mode-btn:hover { background: #30363d; color: #f0f6fc; }
+  .mode-btn.active[data-mode="AABB"] {
+    background: rgba(56, 139, 253, 0.2);
+    border-color: #58a6ff;
+    color: #58a6ff;
+    box-shadow: 0 0 10px rgba(88, 166, 255, 0.25);
+  }
+  .mode-btn.active[data-mode="CIRCLE"] {
+    background: rgba(63, 185, 80, 0.2);
+    border-color: #3fb950;
+    color: #3fb950;
+    box-shadow: 0 0 10px rgba(63, 185, 80, 0.25);
+  }
+  .mode-btn.active[data-mode="SAT"] {
+    background: rgba(210, 153, 34, 0.2);
+    border-color: #d29922;
+    color: #e3b341;
+    box-shadow: 0 0 10px rgba(210, 153, 34, 0.25);
+  }
+  .toggle-btn {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 7px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .toggle-btn.on {
+    border-color: #a371f7;
+    color: #d2a8ff;
+    background: rgba(163, 113, 247, 0.15);
+  }
+  .stats {
+    display: flex;
+    gap: 18px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .stat-val { color: #58a6ff; font-variant-numeric: tabular-nums; }
+  canvas {
+    background: #090c10;
+    border: 1px solid #30363d;
+    display: block;
+    cursor: crosshair;
+  }
+  #hud-bottom {
+    width: 960px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-top: none;
+    border-radius: 0 0 10px 10px;
+    padding: 10px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12.5px;
+    color: #8b949e;
+  }
+  .key-badge {
+    display: inline-block;
+    background: #21262d;
+    border: 1px solid #30363d;
+    color: #c9d1d9;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 11px;
+    margin: 0 2px;
+  }
+  #mode-desc {
+    color: #c9d1d9;
+    font-weight: 500;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud-top">
+  <div class="mode-group">
+    <button class="mode-btn active" data-mode="AABB" onclick="setCollisionMode('AABB')">[1] AABB 충돌</button>
+    <button class="mode-btn" data-mode="CIRCLE" onclick="setCollisionMode('CIRCLE')">[2] 원(Circle) 충돌</button>
+    <button class="mode-btn" data-mode="SAT" onclick="setCollisionMode('SAT')">[3] SAT(분리축) 충돌</button>
+    <button class="toggle-btn on" id="hitbox-toggle" onclick="toggleHitbox()">[H] 히트박스 표시: ON</button>
+  </div>
+  <div class="stats">
+    <div>점수: <span class="stat-val" id="score-el">0</span></div>
+    <div>체력: <span class="stat-val" id="hp-el" style="color:#f85149;">100</span></div>
+    <div>판정 횟수/프레임: <span class="stat-val" id="checks-el" style="color:#d2a8ff;">0</span></div>
+  </div>
+</div>
+
+<canvas id="game" width="960" height="580"></canvas>
+
+<div id="hud-bottom">
+  <div>
+    이동 <span class="key-badge">WASD</span> / <span class="key-badge">방향키</span> ·
+    조준/사격 <span class="key-badge">마우스 좌클릭</span> ·
+    충돌 전환 <span class="key-badge">1</span><span class="key-badge">2</span><span class="key-badge">3</span> ·
+    히트박스 <span class="key-badge">H</span> ·
+    재시작 <span class="key-badge">R</span>
+  </div>
+  <div id="mode-desc">AABB: 회전과 무관하게 축 정렬 사각형(Min/Max X, Y)으로 판정합니다.</div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const W = canvas.width;
+const H = canvas.height;
+
+// 상태 변수
+let collisionMode = 'AABB'; // 'AABB' | 'CIRCLE' | 'SAT'
+let showHitboxes = true;
+let score = 0;
+let gameOver = false;
+let checksThisFrame = 0;
+
+const keys = {};
+const mouse = { x: W / 2, y: H / 2, down: false };
+
+const MODE_DESCRIPTIONS = {
+  AABB: 'AABB: 회전과 무관하게 축 정렬 사각형(Min/Max X, Y)으로 판정합니다. (가장 빠름, 모서리 오차 발생)',
+  CIRCLE: 'Circle: 중심점 거리와 두 반지름의 합(d <= r1 + r2)으로 판정합니다. (회전에 완벽 대응, 길쭉한 도형 오차)',
+  SAT: 'SAT: 다각형의 모든 변 법선 축에 투영하여 겹침 여부를 정밀 판정하고 MTV로 밀어냅니다.'
+};
+
+function setCollisionMode(mode) {
+  collisionMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+  document.getElementById('mode-desc').textContent = MODE_DESCRIPTIONS[mode];
+}
+
+function toggleHitbox() {
+  showHitboxes = !showHitboxes;
+  const btn = document.getElementById('hitbox-toggle');
+  btn.classList.toggle('on', showHitboxes);
+  btn.textContent = `[H] 히트박스 표시: ${showHitboxes ? 'ON' : 'OFF'}`;
+}
+
+// 다각형 정점 생성 헬퍼
+function createPolygonVertices(sides, radius) {
+  const verts = [];
+  for (let i = 0; i < sides; i++) {
+    const angle = (i / sides) * Math.PI * 2;
+    verts.push({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
+  }
+  return verts;
+}
+
+function createRectVertices(w, h) {
+  const hw = w / 2, hh = h / 2;
+  return [
+    { x: -hw, y: -hh },
+    { x: hw, y: -hh },
+    { x: hw, y: hh },
+    { x: -hw, y: hh }
+  ];
+}
+
+// 엔티티 월드 정점 변환
+function getWorldVertices(entity) {
+  const cos = Math.cos(entity.angle);
+  const sin = Math.sin(entity.angle);
+  return entity.localVertices.map(v => ({
+    x: entity.x + (v.x * cos - v.y * sin),
+    y: entity.y + (v.x * sin + v.y * cos)
+  }));
+}
+
+// 월드 정점 기반 AABB 계산
+function getAABB(entity) {
+  const verts = getWorldVertices(entity);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const v of verts) {
+    if (v.x < minX) minX = v.x;
+    if (v.y < minY) minY = v.y;
+    if (v.x > maxX) maxX = v.x;
+    if (v.y > maxY) maxY = v.y;
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+// ==========================================
+// 1. AABB 충돌 감지 및 MTV(최소 이동 벡터)
+// ==========================================
+function testAABB(a, b) {
+  checksThisFrame++;
+  const boxA = getAABB(a);
+  const boxB = getAABB(b);
+
+  const overlapX = Math.min(boxA.maxX, boxB.maxX) - Math.max(boxA.minX, boxB.minX);
+  const overlapY = Math.min(boxA.maxY, boxB.maxY) - Math.max(boxA.minY, boxB.minY);
+
+  if (overlapX <= 0 || overlapY <= 0) return null;
+
+  // MTV 계산 (a를 b 밖으로 밀어내는 벡터)
+  const centerAX = (boxA.minX + boxA.maxX) / 2;
+  const centerBX = (boxB.minX + boxB.maxX) / 2;
+  const centerAY = (boxA.minY + boxA.maxY) / 2;
+  const centerBY = (boxB.minY + boxB.maxY) / 2;
+
+  if (overlapX < overlapY) {
+    const dir = centerAX < centerBX ? -1 : 1;
+    return { x: dir * overlapX, y: 0 };
+  } else {
+    const dir = centerAY < centerBY ? -1 : 1;
+    return { x: 0, y: dir * overlapY };
+  }
+}
+
+// ==========================================
+// 2. 원(Circle) 충돌 감지 및 MTV
+// ==========================================
+function testCircle(a, b) {
+  checksThisFrame++;
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const distSq = dx * dx + dy * dy;
+  const rSum = a.radius + b.radius;
+
+  if (distSq >= rSum * rSum) return null;
+
+  const dist = Math.sqrt(distSq) || 0.001;
+  const overlap = rSum - dist;
+  return {
+    x: (dx / dist) * overlap,
+    y: (dy / dist) * overlap
+  };
+}
+
+// ==========================================
+// 3. SAT (Separating Axis Theorem) 충돌 감지 및 MTV
+// ==========================================
+function getAxes(verts) {
+  const axes = [];
+  for (let i = 0; i < verts.length; i++) {
+    const p1 = verts[i];
+    const p2 = verts[(i + 1) % verts.length];
+    const edgeX = p2.x - p1.x;
+    const edgeY = p2.y - p1.y;
+    // 법선 벡터 (수직축)
+    const len = Math.hypot(edgeX, edgeY) || 1;
+    axes.push({ x: -edgeY / len, y: edgeX / len });
+  }
+  return axes;
+}
+
+function projectVertices(verts, axis) {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of verts) {
+    const proj = v.x * axis.x + v.y * axis.y;
+    if (proj < min) min = proj;
+    if (proj > max) max = proj;
+  }
+  return { min, max };
+}
+
+function testSAT(a, b) {
+  checksThisFrame++;
+  const vertsA = getWorldVertices(a);
+  const vertsB = getWorldVertices(b);
+  const axes = [...getAxes(vertsA), ...getAxes(vertsB)];
+
+  let minOverlap = Infinity;
+  let smallestAxis = null;
+
+  for (const axis of axes) {
+    const pA = projectVertices(vertsA, axis);
+    const pB = projectVertices(vertsB, axis);
+
+    const overlap = Math.min(pA.max, pB.max) - Math.max(pA.min, pB.min);
+    if (overlap <= 0) {
+      // 분리축 발견 -> 충돌하지 않음
+      return null;
+    }
+    if (overlap < minOverlap) {
+      minOverlap = overlap;
+      smallestAxis = axis;
+    }
+  }
+
+  // MTV 방향 보정 (b에서 a로 향하도록)
+  const dirX = a.x - b.x;
+  const dirY = a.y - b.y;
+  if (dirX * smallestAxis.x + dirY * smallestAxis.y < 0) {
+    smallestAxis = { x: -smallestAxis.x, y: -smallestAxis.y };
+  }
+
+  return {
+    x: smallestAxis.x * minOverlap,
+    y: smallestAxis.y * minOverlap
+  };
+}
+
+// 통합 충돌 체크 디스패처
+function checkCollision(a, b) {
+  if (collisionMode === 'AABB') return testAABB(a, b);
+  if (collisionMode === 'CIRCLE') return testCircle(a, b);
+  return testSAT(a, b);
+}
+
+// 게임 오브젝트 정의
+let player, bullets, enemies, obstacles, particles;
+let shootCooldown = 0;
+let spawnTimer = 0;
+
+function initGame() {
+  score = 0;
+  gameOver = false;
+  shootCooldown = 0;
+  spawnTimer = 0;
+
+  player = {
+    x: W / 2,
+    y: H / 2,
+    angle: 0,
+    speed: 240,
+    radius: 20,
+    hp: 100,
+    localVertices: createPolygonVertices(5, 20), // 오각형 기체
+    color: '#58a6ff',
+    colliding: false
+  };
+
+  bullets = [];
+  enemies = [];
+  particles = [];
+
+  // 회전하는 장애물 배치 (AABB / Circle / SAT 차이를 직관적으로 체감할 수 있는 길쭉한 직사각형 및 삼각형)
+  obstacles = [
+    {
+      x: 240, y: 180, angle: 0.4, rotSpeed: 0.45,
+      radius: 52,
+      localVertices: createRectVertices(100, 26),
+      color: '#30363d', colliding: false
+    },
+    {
+      x: 720, y: 180, angle: -0.5, rotSpeed: -0.55,
+      radius: 52,
+      localVertices: createRectVertices(100, 26),
+      color: '#30363d', colliding: false
+    },
+    {
+      x: 240, y: 410, angle: 0.2, rotSpeed: -0.35,
+      radius: 44,
+      localVertices: createPolygonVertices(3, 44),
+      color: '#30363d', colliding: false
+    },
+    {
+      x: 720, y: 410, angle: 1.1, rotSpeed: 0.4,
+      radius: 48,
+      localVertices: createRectVertices(92, 24),
+      color: '#30363d', colliding: false
+    }
+  ];
+
+  for (let i = 0; i < 4; i++) spawnEnemy();
+  updateHUD();
+}
+
+function spawnEnemy() {
+  const edge = Math.floor(Math.random() * 4);
+  let x, y;
+  if (edge === 0) { x = Math.random() * W; y = -30; }
+  else if (edge === 1) { x = W + 30; y = Math.random() * H; }
+  else if (edge === 2) { x = Math.random() * W; y = H + 30; }
+  else { x = -30; y = Math.random() * H; }
+
+  const shapes = [
+    { sides: 3, r: 22, hp: 20, speed: 115, color: '#f85149' }, // 삼각형
+    { sides: 4, r: 24, hp: 30, speed: 95, color: '#d29922' },  // 사각형
+    { sides: 6, r: 26, hp: 40, speed: 80, color: '#a371f7' }   // 육각형
+  ];
+  const type = shapes[Math.floor(Math.random() * shapes.length)];
+
+  enemies.push({
+    x, y,
+    angle: Math.random() * Math.PI * 2,
+    rotSpeed: (Math.random() - 0.5) * 3,
+    radius: type.r,
+    hp: type.hp,
+    speed: type.speed,
+    localVertices: createPolygonVertices(type.sides, type.r),
+    color: type.color,
+    colliding: false
+  });
+}
+
+function spawnParticles(x, y, color, count = 8) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const spd = 60 + Math.random() * 140;
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      life: 0.35 + Math.random() * 0.25,
+      maxLife: 0.6,
+      color
+    });
+  }
+}
+
+function updateHUD() {
+  document.getElementById('score-el').textContent = score;
+  document.getElementById('hp-el').textContent = Math.max(0, Math.ceil(player.hp));
+  document.getElementById('checks-el').textContent = checksThisFrame;
+}
+
+// 입력 이벤트
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Digit1') setCollisionMode('AABB');
+  if (e.code === 'Digit2') setCollisionMode('CIRCLE');
+  if (e.code === 'Digit3') setCollisionMode('SAT');
+  if (e.code === 'KeyH') toggleHitbox();
+  if (e.code === 'KeyR' && gameOver) initGame();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', e => { if (e.button === 0) mouse.down = true; });
+window.addEventListener('mouseup', e => { if (e.button === 0) mouse.down = false; });
+
+// ==========================================
+// UPDATE 루프
+// ==========================================
+function update(dt) {
+  checksThisFrame = 0;
+  if (gameOver) return;
+
+  // 충돌 플래그 초기화
+  player.colliding = false;
+  obstacles.forEach(o => o.colliding = false);
+  enemies.forEach(e => e.colliding = false);
+
+  // 1. 플레이어 이동 및 회전
+  let moveX = 0, moveY = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+  if (moveX !== 0 || moveY !== 0) {
+    const len = Math.hypot(moveX, moveY);
+    player.x += (moveX / len) * player.speed * dt;
+    player.y += (moveY / len) * player.speed * dt;
+  }
+
+  player.x = Math.max(24, Math.min(W - 24, player.x));
+  player.y = Math.max(24, Math.min(H - 24, player.y));
+  player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+  // 2. 사격 처리
+  shootCooldown -= dt;
+  if (mouse.down && shootCooldown <= 0) {
+    shootCooldown = 0.14;
+    const cos = Math.cos(player.angle);
+    const sin = Math.sin(player.angle);
+    bullets.push({
+      x: player.x + cos * 24,
+      y: player.y + sin * 24,
+      vx: cos * 560,
+      vy: sin * 560,
+      angle: player.angle,
+      radius: 6,
+      localVertices: createRectVertices(14, 6),
+      color: '#79c0ff',
+      life: 1.5
+    });
+  }
+
+  // 3. 장애물 회전 및 플레이어-장애물 충돌 해결 (MTV 적용)
+  for (const obs of obstacles) {
+    obs.angle += obs.rotSpeed * dt;
+    const mtv = checkCollision(player, obs);
+    if (mtv) {
+      player.x += mtv.x;
+      player.y += mtv.y;
+      player.colliding = true;
+      obs.colliding = true;
+    }
+  }
+
+  // 4. 총알 이동 및 충돌
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.life -= dt;
+
+    let hit = false;
+    if (b.life <= 0 || b.x < 0 || b.x > W || b.y < 0 || b.y > H) {
+      hit = true;
+    }
+
+    // 총알 vs 장애물
+    if (!hit) {
+      for (const obs of obstacles) {
+        if (checkCollision(b, obs)) {
+          hit = true;
+          obs.colliding = true;
+          spawnParticles(b.x, b.y, '#8b949e', 5);
+          break;
+        }
+      }
+    }
+
+    // 총알 vs 적
+    if (!hit) {
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const enemy = enemies[j];
+        if (checkCollision(b, enemy)) {
+          hit = true;
+          enemy.hp -= 10;
+          enemy.colliding = true;
+          spawnParticles(b.x, b.y, enemy.color, 6);
+          if (enemy.hp <= 0) {
+            score += 100;
+            spawnParticles(enemy.x, enemy.y, enemy.color, 16);
+            enemies.splice(j, 1);
+          }
+          break;
+        }
+      }
+    }
+
+    if (hit) bullets.splice(i, 1);
+  }
+
+  // 5. 적 이동 및 충돌
+  spawnTimer -= dt;
+  if (spawnTimer <= 0 && enemies.length < 9) {
+    spawnTimer = 1.6;
+    spawnEnemy();
+  }
+
+  for (const enemy of enemies) {
+    const dx = player.x - enemy.x;
+    const dy = player.y - enemy.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    enemy.x += (dx / dist) * enemy.speed * dt;
+    enemy.y += (dy / dist) * enemy.speed * dt;
+    enemy.angle += enemy.rotSpeed * dt;
+
+    // 적 vs 장애물 (MTV로 밀어내기)
+    for (const obs of obstacles) {
+      const mtv = checkCollision(enemy, obs);
+      if (mtv) {
+        enemy.x += mtv.x;
+        enemy.y += mtv.y;
+        enemy.colliding = true;
+        obs.colliding = true;
+      }
+    }
+
+    // 적 vs 플레이어
+    const pMtv = checkCollision(player, enemy);
+    if (pMtv) {
+      player.x += pMtv.x * 0.5;
+      player.y += pMtv.y * 0.5;
+      enemy.x -= pMtv.x * 0.5;
+      enemy.y -= pMtv.y * 0.5;
+      player.colliding = true;
+      enemy.colliding = true;
+      player.hp -= 28 * dt;
+      if (player.hp <= 0) {
+        player.hp = 0;
+        gameOver = true;
+      }
+    }
+  }
+
+  // 6. 파티클 업데이트
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  updateHUD();
+}
+
+// ==========================================
+// RENDER 루프
+// ==========================================
+function drawGrid() {
+  ctx.strokeStyle = '#161b22';
+  ctx.lineWidth = 1;
+  const step = 40;
+  for (let x = 0; x <= W; x += step) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, H);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= H; y += step) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(W, y);
+    ctx.stroke();
+  }
+}
+
+function drawPolygon(entity, fill, stroke) {
+  const verts = getWorldVertices(entity);
+  ctx.beginPath();
+  ctx.moveTo(verts[0].x, verts[0].y);
+  for (let i = 1; i < verts.length; i++) {
+    ctx.lineTo(verts[i].x, verts[i].y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+}
+
+// 선택된 충돌 알고리즘에 따른 디버그 히트박스 렌더링
+function drawCollisionDebug(entity) {
+  if (!showHitboxes) return;
+
+  const activeColor = entity.colliding ? '#ff7b72' : (
+    collisionMode === 'AABB' ? 'rgba(88, 166, 255, 0.75)' :
+    collisionMode === 'CIRCLE' ? 'rgba(63, 185, 80, 0.75)' :
+    'rgba(227, 179, 65, 0.85)'
+  );
+
+  ctx.save();
+  ctx.lineWidth = entity.colliding ? 2 : 1.3;
+  ctx.strokeStyle = activeColor;
+
+  if (collisionMode === 'AABB') {
+    const box = getAABB(entity);
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY);
+  } else if (collisionMode === 'CIRCLE') {
+    ctx.beginPath();
+    ctx.arc(entity.x, entity.y, entity.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (collisionMode === 'SAT') {
+    const verts = getWorldVertices(entity);
+    ctx.beginPath();
+    ctx.moveTo(verts[0].x, verts[0].y);
+    for (let i = 1; i < verts.length; i++) ctx.lineTo(verts[i].x, verts[i].y);
+    ctx.closePath();
+    ctx.stroke();
+
+    // 꼭짓점 강조
+    ctx.fillStyle = activeColor;
+    for (const v of verts) {
+      ctx.beginPath();
+      ctx.arc(v.x, v.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  drawGrid();
+
+  // 장애물 그리기
+  for (const obs of obstacles) {
+    drawPolygon(obs, obs.colliding ? '#3d1f24' : '#21262d', obs.colliding ? '#f85149' : '#484f58');
+    drawCollisionDebug(obs);
+  }
+
+  // 총알 그리기
+  for (const b of bullets) {
+    drawPolygon(b, '#79c0ff', '#a5d6ff');
+    drawCollisionDebug(b);
+  }
+
+  // 적 그리기
+  for (const enemy of enemies) {
+    drawPolygon(enemy, enemy.colliding ? '#5a1e24' : '#1f242c', enemy.color);
+    drawCollisionDebug(enemy);
+  }
+
+  // 플레이어 그리기
+  drawPolygon(player, player.colliding ? '#492229' : '#163356', player.color);
+  // 포신 표시
+  ctx.beginPath();
+  ctx.moveTo(player.x, player.y);
+  ctx.lineTo(player.x + Math.cos(player.angle) * 26, player.y + Math.sin(player.angle) * 26);
+  ctx.strokeStyle = '#a5d6ff';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  drawCollisionDebug(player);
+
+  // 파티클 그리기
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // 현재 활성 모드 워터마크
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.font = 'bold 42px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(`MODE: ${collisionMode}`, W - 24, H - 22);
+
+  // 게임 오버 오버레이
+  if (gameOver) {
+    ctx.fillStyle = 'rgba(13, 17, 23, 0.82)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#f85149';
+    ctx.font = 'bold 40px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', W / 2, H / 2 - 20);
+    ctx.fillStyle = '#e6edf3';
+    ctx.font = '18px sans-serif';
+    ctx.fillText(`최종 점수: ${score}  |  [R] 키를 눌러 다시 시작`, W / 2, H / 2 + 24);
+  }
+}
+
+// 메인 게임 루프
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+initGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
