@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Cross-Product Fruit Slicer (Diegetic UI)</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+    body { overflow: hidden; background: #1a120b; font-family: 'Malgun Gothic', sans-serif; }
+    canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+    #downloadBtn {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      background: rgba(45, 30, 18, 0.85);
+      color: #f5deb3;
+      border: 1px solid #8b5a2b;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      z-index: 10;
+      transition: 0.2s;
+    }
+    #downloadBtn:hover { background: #8b5a2b; color: #fff; }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <button id="downloadBtn" title="현재 게임을 단일 HTML 파일로 저장">⬇ HTML 파일 다운로드</button>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. 초기화 및 씬(Scene) 구성
+     * ============================================================================
+     */
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x23170d);
+    scene.fog = new THREE.FogExp2(0x23170d, 0.032);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 1.5, 13);
+    camera.lookAt(0, 1.0, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xffe8cc, 0.55);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff5e4, 1.1);
+    dirLight.position.set(5, 12, 8);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    scene.add(dirLight);
+
+    const rimLight = new THREE.PointLight(0xff7b00, 0.8, 25);
+    rimLight.position.set(-6, 4, -4);
+    scene.add(rimLight);
+
+    const wallGeo = new THREE.PlaneGeometry(36, 22);
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x3b2514, roughness: 0.85 });
+    const backWall = new THREE.Mesh(wallGeo, wallMat);
+    backWall.position.set(0, 2, -6);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    /**
+     * ============================================================================
+     * 2. 디제틱(Diegetic) UI 시스템 - 3D 공간 내 나무 현판 & 검기(Blade Trail)
+     * ============================================================================
+     */
+    const gameState = {
+      score: 0,
+      combo: 0,
+      lives: 3,
+      isPlaying: false,
+      isGameOver: false,
+      lastSliceTime: 0
+    };
+
+    const boardCanvas = document.createElement('canvas');
+    boardCanvas.width = 1024;
+    boardCanvas.height = 512;
+    const bCtx = boardCanvas.getContext('2d');
+    const boardTexture = new THREE.CanvasTexture(boardCanvas);
+
+    const boardGroup = new THREE.Group();
+    boardGroup.position.set(0, 4.4, -4.8);
+    boardGroup.rotation.x = 0.08;
+    scene.add(boardGroup);
+
+    const woodFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(7.2, 3.6, 0.3),
+      new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.7 })
+    );
+    woodFrame.castShadow = true;
+    woodFrame.receiveShadow = true;
+    boardGroup.add(woodFrame);
+
+    const signFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.8, 3.2),
+      new THREE.MeshStandardMaterial({ map: boardTexture, roughness: 0.5 })
+    );
+    signFace.position.z = 0.16;
+    boardGroup.add(signFace);
+
+    const lanterns = [];
+    for (let i = 0; i < 3; i++) {
+      const lanternGroup = new THREE.Group();
+      lanternGroup.position.set(-4.3 + i * 0.65, 2.5, -4.5);
+
+      const orbMat = new THREE.MeshStandardMaterial({
+        color: 0xffaa00,
+        emissive: 0xff5500,
+        emissiveIntensity: 1.5
+      });
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 16), orbMat);
+      lanternGroup.add(orb);
+
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.26, 0.08, 12),
+        new THREE.MeshStandardMaterial({ color: 0x222222 })
+      );
+      cap.position.y = 0.22;
+      lanternGroup.add(cap);
+
+      scene.add(lanternGroup);
+      lanterns.push({ group: lanternGroup, mat: orbMat });
+    }
+
+    let startSignMesh = null;
+    function createStartSign(label) {
+      if (startSignMesh) scene.remove(startSignMesh);
+      const sCanvas = document.createElement('canvas');
+      sCanvas.width = 512;
+      sCanvas.height = 256;
+      const ctx = sCanvas.getContext('2d');
+
+      ctx.fillStyle = '#6b4226';
+      ctx.fillRect(0, 0, 512, 256);
+      ctx.strokeStyle = '#d4a373';
+      ctx.lineWidth = 14;
+      ctx.strokeRect(10, 10, 492, 236);
+
+      ctx.fillStyle = '#fff8dc';
+      ctx.font = 'bold 48px Malgun Gothic, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 256, 110);
+
+      ctx.fillStyle = '#ffd166';
+      ctx.font = '26px Malgun Gothic, sans-serif';
+      ctx.fillText('마우스로 드래그하여 베세요!', 256, 175);
+
+      const tex = new THREE.CanvasTexture(sCanvas);
+      const geo = new THREE.BoxGeometry(3.4, 1.7, 0.35);
+      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
+      startSignMesh = new THREE.Mesh(geo, mat);
+      startSignMesh.position.set(0, -0.6, 2.0);
+      startSignMesh.userData = { isStartSign: true, radius: 1.5 };
+      scene.add(startSignMesh);
+    }
+
+    function updateDiegeticBoard(statusText = '') {
+      bCtx.fillStyle = '#2b180c';
+      bCtx.fillRect(0, 0, 1024, 512);
+      bCtx.strokeStyle = '#9c6644';
+      bCtx.lineWidth = 16;
+      bCtx.strokeRect(12, 12, 1000, 488);
+
+      bCtx.fillStyle = '#f5ebe0';
+      bCtx.font = 'bold 76px Malgun Gothic, sans-serif';
+      bCtx.textAlign = 'center';
+      bCtx.fillText(`SCORE : ${gameState.score}`, 512, 145);
+
+      if (gameState.combo > 1) {
+        bCtx.fillStyle = '#ff9f1c';
+        bCtx.font = 'bold 52px Malgun Gothic, sans-serif';
+        bCtx.fillText(`🔥 ${gameState.combo} COMBO!`, 512, 235);
+      } else {
+        bCtx.fillStyle = '#b08968';
+        bCtx.font = '34px Malgun Gothic, sans-serif';
+        bCtx.fillText('외적(Cross Product) 단면 절단 수련장', 512, 230);
+      }
+
+      bCtx.fillStyle = statusText.includes('감점') ? '#ff4d4d' : '#a3b18a';
+      bCtx.font = 'bold 38px Malgun Gothic, sans-serif';
+      bCtx.fillText(statusText || '과일은 베고, 쓰레기통은 피하세요!', 512, 345);
+
+      bCtx.fillStyle = '#ddb892';
+      bCtx.font = '26px Malgun Gothic, sans-serif';
+      bCtx.fillText('드래그 길이 = 베기 범위 | 빠른 스와이프 = 콤보 보너스', 512, 435);
+
+      boardTexture.needsUpdate = true;
+
+      lanterns.forEach((l, idx) => {
+        if (idx < gameState.lives) {
+          l.mat.color.setHex(0xffaa00);
+          l.mat.emissive.setHex(0xff5500);
+          l.mat.emissiveIntensity = 1.6;
+        } else {
+          l.mat.color.setHex(0x333333);
+          l.mat.emissive.setHex(0x000000);
+          l.mat.emissiveIntensity = 0;
+        }
+      });
+    }
+
+    const floatingTexts = [];
+    function spawnFloatingText3D(text, pos, color = '#ffe66d') {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.font = 'bold 54px Malgun Gothic, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(text, 259, 83);
+      ctx.fillStyle = color;
+      ctx.fillText(text, 256, 80);
+
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.position.copy(pos);
+      sprite.scale.set(3.2, 0.8, 1);
+      scene.add(sprite);
+
+      floatingTexts.push({ sprite, life: 1.0, vy: 1.8 });
+    }
+
+    /**
+     * ============================================================================
+     * 3. 핵심 수학 기술: 외적(Cross Product)을 이용한 3D 메시 단면 절단 알고리즘
+     * ============================================================================
+     */
+    function sliceMeshByCrossProduct(targetObj, sliceOriginWorld, sliceDirWorld, viewDirWorld) {
+      const planeNormalWorld = new THREE.Vector3().crossVectors(sliceDirWorld, viewDirWorld).normalize();
+
+      targetObj.updateMatrixWorld();
+      const invMatrix = new THREE.Matrix4().copy(targetObj.matrixWorld).invert();
+      const normalMatrix = new THREE.Matrix3().getNormalMatrix(invMatrix);
+
+      const localOrigin = sliceOriginWorld.clone().applyMatrix4(invMatrix);
+      const localNormal = planeNormalWorld.clone().applyMatrix3(normalMatrix).normalize();
+
+      const geo = targetObj.geometry;
+      const posAttr = geo.attributes.position;
+      const indexAttr = geo.index;
+
+      const triCount = indexAttr ? indexAttr.count / 3 : posAttr.count / 3;
+
+      const posPositions = [];
+      const negPositions = [];
+      const intersectionEdges = [];
+
+      const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+
+      function getVertex(idx, target) {
+        const realIdx = indexAttr ? indexAttr.getX(idx) : idx;
+        target.fromBufferAttribute(posAttr, realIdx);
+      }
+
+      function signedDistance(p) {
+        return p.clone().sub(localOrigin).dot(localNormal);
+      }
+
+      function intersectPlane(p1, p2, d1, d2) {
+        const t = d1 / (d1 - d2);
+        return new THREE.Vector3().lerpVectors(p1, p2, t);
+      }
+
+      function pushTri(arr, a, b, c) {
+        arr.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      }
+
+      for (let i = 0; i < triCount; i++) {
+        getVertex(i * 3, vA);
+        getVertex(i * 3 + 1, vB);
+        getVertex(i * 3 + 2, vC);
+
+        const dA = signedDistance(vA);
+        const dB = signedDistance(vB);
+        const dC = signedDistance(vC);
+
+        const verts = [
+          { p: vA.clone(), d: dA },
+          { p: vB.clone(), d: dB },
+          { p: vC.clone(), d: dC }
+        ];
+
+        const pos = verts.filter(v => v.d >= 0);
+        const neg = verts.filter(v => v.d < 0);
+
+        if (pos.length === 3) {
+          pushTri(posPositions, vA, vB, vC);
+        } else if (neg.length === 3) {
+          pushTri(negPositions, vA, vB, vC);
+        } else if (pos.length === 1 && neg.length === 2) {
+          let p0, n0, n1;
+          if (verts[0].d >= 0) { p0 = verts[0]; n0 = verts[1]; n1 = verts[2]; }
+          else if (verts[1].d >= 0) { p0 = verts[1]; n0 = verts[2]; n1 = verts[0]; }
+          else { p0 = verts[2]; n0 = verts[0]; n1 = verts[1]; }
+
+          const i1 = intersectPlane(p0.p, n0.p, p0.d, n0.d);
+          const i2 = intersectPlane(p0.p, n1.p, p0.d, n1.d);
+
+          pushTri(posPositions, p0.p, i1, i2);
+          pushTri(negPositions, i1, n0.p, n1.p);
+          pushTri(negPositions, i1, n1.p, i2);
+
+          intersectionEdges.push([i1.clone(), i2.clone()]);
+        } else if (neg.length === 1 && pos.length === 2) {
+          let n0, p0, p1;
+          if (verts[0].d < 0) { n0 = verts[0]; p0 = verts[1]; p1 = verts[2]; }
+          else if (verts[1].d < 0) { n0 = verts[1]; p0 = verts[2]; p1 = verts[0]; }
+          else { n0 = verts[2]; p0 = verts[0]; p1 = verts[1]; }
+
+          const i1 = intersectPlane(n0.p, p0.p, n0.d, p0.d);
+          const i2 = intersectPlane(n0.p, p1.p, n0.d, p1.d);
+
+          pushTri(negPositions, n0.p, i1, i2);
+          pushTri(posPositions, i1, p0.p, p1.p);
+          pushTri(posPositions, i1, p1.p, i2);
+
+          intersectionEdges.push([i2.clone(), i1.clone()]);
+        }
+      }
+
+      const posCapPositions = [];
+      const negCapPositions = [];
+
+      if (intersectionEdges.length > 0) {
+        const capCenter = new THREE.Vector3();
+        intersectionEdges.forEach(edge => {
+          capCenter.add(edge[0]).add(edge[1]);
+        });
+        capCenter.divideScalar(intersectionEdges.length * 2);
+
+        intersectionEdges.forEach(edge => {
+          const [a, b] = edge;
+          const triNormal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(capCenter, a));
+          if (triNormal.dot(localNormal) < 0) {
+            pushTri(posCapPositions, capCenter, a, b);
+            pushTri(negCapPositions, capCenter, b, a);
+          } else {
+            pushTri(posCapPositions, capCenter, b, a);
+            pushTri(negCapPositions, capCenter, a, b);
+          }
+        });
+      }
+
+      function buildHalfMesh(outerPos, capPos, sideSign) {
+        if (outerPos.length === 0) return null;
+        const group = new THREE.Group();
+
+        const outerGeo = new THREE.BufferGeometry();
+        outerGeo.setAttribute('position', new THREE.Float32BufferAttribute(outerPos, 3));
+        outerGeo.computeVertexNormals();
+        const outerMesh = new THREE.Mesh(outerGeo, targetObj.material.clone());
+        outerMesh.castShadow = true;
+        group.add(outerMesh);
+
+        if (capPos.length > 0) {
+          const capGeo = new THREE.BufferGeometry();
+          capGeo.setAttribute('position', new THREE.Float32BufferAttribute(capPos, 3));
+          capGeo.computeVertexNormals();
+          const capMat = new THREE.MeshStandardMaterial({
+            color: targetObj.userData.innerColor || 0xffe599,
+            roughness: 0.35,
+            side: THREE.DoubleSide
+          });
+          const capMesh = new THREE.Mesh(capGeo, capMat);
+          group.add(capMesh);
+        }
+
+        group.position.copy(targetObj.position);
+        group.rotation.copy(targetObj.rotation);
+        group.scale.copy(targetObj.scale);
+
+        const splitImpulse = planeNormalWorld.clone().multiplyScalar(sideSign * 2.8);
+        const baseVel = targetObj.userData.velocity ? targetObj.userData.velocity.clone() : new THREE.Vector3(0, 1, 0);
+
+        group.userData = {
+          velocity: baseVel.add(splitImpulse),
+          rotVel: new THREE.Vector3(
+            (Math.random() - 0.5) * 8,
+            (Math.random() - 0.5) * 8,
+            sideSign * 5
+          ),
+          life: 1.6
+        };
+
+        return group;
+      }
+
+      const half1 = buildHalfMesh(posPositions, posCapPositions, 1);
+      const half2 = buildHalfMesh(negPositions, negCapPositions, -1);
+
+      return { half1, half2, planeNormalWorld };
+    }
+
+    /**
+     * ============================================================================
+     * 4. 게임 엔티티 (과일 4종 & 방해요인: 쓰레기통)
+     * ============================================================================
+     */
+    const activeTargets = [];
+    const slicedHalves = [];
+    const juiceParticles = [];
+
+    const FRUIT_TYPES = [
+      { name: '수박', outerColor: 0x2d6a4f, innerColor: 0xe63946, radius: 0.85, points: 15, detail: 2 },
+      { name: '오렌지', outerColor: 0xf77f00, innerColor: 0xfcbf49, radius: 0.65, points: 10, detail: 2 },
+      { name: '사과', outerColor: 0xd62828, innerColor: 0xfefae0, radius: 0.62, points: 10, detail: 2 },
+      { name: '멜론', outerColor: 0x90be6d, innerColor: 0xd8f3dc, radius: 0.78, points: 12, detail: 2 }
+    ];
+
+    function createTrashCanGeometry() {
+      return new THREE.CylinderGeometry(0.55, 0.45, 1.25, 16, 4);
+    }
+
+    function spawnEntity() {
+      if (!gameState.isPlaying || gameState.isGameOver) return;
+
+      const isTrash = Math.random() < 0.26;
+      let mesh;
+
+      if (isTrash) {
+        const geo = createTrashCanGeometry();
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x5c677d,
+          metalness: 0.65,
+          roughness: 0.35
+        });
+        mesh = new THREE.Mesh(geo, mat);
+
+        const band = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.57, 0.57, 0.16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xff2a2a })
+        );
+        band.position.y = 0.25;
+        mesh.add(band);
+
+        mesh.userData = {
+          type: 'trash',
+          name: '쓰레기통',
+          innerColor: 0x2b2d42,
+          radius: 0.72,
+          points: -25
+        };
+      } else {
+        const f = FRUIT_TYPES[Math.floor(Math.random() * FRUIT_TYPES.length)];
+        const geo = new THREE.IcosahedronGeometry(f.radius, f.detail);
+        const mat = new THREE.MeshStandardMaterial({
+          color: f.outerColor,
+          roughness: 0.4,
+          metalness: 0.05
+        });
+        mesh = new THREE.Mesh(geo, mat);
+        mesh.userData = {
+          type: 'fruit',
+          name: f.name,
+          innerColor: f.innerColor,
+          radius: f.radius,
+          points: f.points
+        };
+      }
+
+      const fromLeft = Math.random() < 0.5;
+      const startX = fromLeft ? -7.5 - Math.random() * 2.5 : 7.5 + Math.random() * 2.5;
+      const startY = -4.8;
+      const startZ = (Math.random() - 0.5) * 2.2;
+
+      mesh.position.set(startX, startY, startZ);
+      mesh.castShadow = true;
+
+      const targetX = (Math.random() - 0.5) * 3.0;
+      const flightTime = 1.45 + Math.random() * 0.35;
+      const vx = (targetX - startX) / flightTime;
+      const vy = 10.5 + Math.random() * 2.4;
+      const vz = -startZ / flightTime;
+
+      mesh.userData.velocity = new THREE.Vector3(vx, vy, vz);
+      mesh.userData.rotVel = new THREE.Vector3(
+        (Math.random() - 0.5) * 5,
+        (Math.random() - 0.5) * 5,
+        (Math.random() - 0.5) * 5
+      );
+      mesh.userData.sliced = false;
+
+      scene.add(mesh);
+      activeTargets.push(mesh);
+    }
+
+    function spawnJuiceSplash(pos, color, count = 18) {
+      const geo = new THREE.SphereGeometry(0.08, 6, 6);
+      const mat = new THREE.MeshBasicMaterial({ color });
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(geo, mat);
+        p.position.copy(pos);
+        const vel = new THREE.Vector3(
+          (Math.random() - 0.5) * 8,
+          (Math.random() - 0.2) * 8,
+          (Math.random() - 0.5) * 6
+        );
+        scene.add(p);
+        juiceParticles.push({ mesh: p, vel, life: 0.7 + Math.random() * 0.4 });
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 5. 플레이어 조작: 마우스로 칼 베기 범위 지정 & 3D 검기(Blade) 시각화
+     * ============================================================================
+     */
+    let isDragging = false;
+    let dragStartNDC = new THREE.Vector2();
+    let dragCurrentNDC = new THREE.Vector2();
+    const raycaster = new THREE.Raycaster();
+
+    function ndcToWorldAtZ(ndc, targetZ = 0) {
+      raycaster.setFromCamera(ndc, camera);
+      const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), -targetZ);
+      const hitPoint = new THREE.Vector3();
+      raycaster.ray.intersectPlane(planeZ, hitPoint);
+      return hitPoint;
+    }
+
+    const bladePoints = [];
+    const MAX_BLADE_POINTS = 14;
+    const bladeGeo = new THREE.BufferGeometry();
+    const bladeMat = new THREE.LineBasicMaterial({ color: 0x00f5d4, linewidth: 3 });
+    const bladeLine = new THREE.Line(bladeGeo, bladeMat);
+    scene.add(bladeLine);
+
+    const rangeGeo = new THREE.BufferGeometry();
+    const rangeMat = new THREE.LineBasicMaterial({ color: 0xffbe0b, transparent: true, opacity: 0.85 });
+    const rangeLine = new THREE.Line(rangeGeo, rangeMat);
+    rangeLine.visible = false;
+    scene.add(rangeLine);
+
+    function getNormalizedMouse(e) {
+      return new THREE.Vector2(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1
+      );
+    }
+
+    window.addEventListener('pointerdown', (e) => {
+      if (e.target.id === 'downloadBtn') return;
+      isDragging = true;
+      dragStartNDC = getNormalizedMouse(e);
+      dragCurrentNDC.copy(dragStartNDC);
+      bladePoints.length = 0;
+
+      const worldPt = ndcToWorldAtZ(dragStartNDC, 1.0);
+      bladePoints.push(worldPt);
+      rangeLine.visible = true;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const currNDC = getNormalizedMouse(e);
+      const currWorld = ndcToWorldAtZ(currNDC, 1.0);
+
+      bladePoints.push(currWorld);
+      if (bladePoints.length > MAX_BLADE_POINTS) bladePoints.shift();
+      bladeGeo.setFromPoints(bladePoints);
+
+      if (isDragging) {
+        dragCurrentNDC.copy(currNDC);
+        const startW = ndcToWorldAtZ(dragStartNDC, 1.0);
+        const endW = ndcToWorldAtZ(dragCurrentNDC, 1.0);
+
+        const dist = startW.distanceTo(endW);
+        rangeMat.color.setHex(dist > 4.5 ? 0xff006e : 0xffbe0b);
+        rangeGeo.setFromPoints([startW, endW]);
+
+        performSlashCheck(startW, endW);
+        dragStartNDC.copy(dragCurrentNDC);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      isDragging = false;
+      rangeLine.visible = false;
+      bladePoints.length = 0;
+      bladeGeo.setFromPoints([]);
+    });
+
+    function segmentSphereIntersect(segA, segB, center, radius) {
+      const ab = new THREE.Vector3().subVectors(segB, segA);
+      const ac = new THREE.Vector3().subVectors(center, segA);
+      const abLenSq = ab.lengthSq();
+      if (abLenSq < 0.0001) return false;
+
+      let t = ac.dot(ab) / abLenSq;
+      t = Math.max(0, Math.min(1, t));
+      const closest = segA.clone().addScaledVector(ab, t);
+      return closest.distanceTo(center) <= radius;
+    }
+
+    function performSlashCheck(startWorld, endWorld) {
+      const slashVec = new THREE.Vector3().subVectors(endWorld, startWorld);
+      const slashLen = slashVec.length();
+      if (slashLen < 0.25) return;
+
+      const sliceDirWorld = slashVec.clone().normalize();
+      const viewDirWorld = new THREE.Vector3();
+      camera.getWorldDirection(viewDirWorld);
+
+      if (startSignMesh && !startSignMesh.userData.sliced) {
+        if (segmentSphereIntersect(startWorld, endWorld, startSignMesh.position, startSignMesh.userData.radius)) {
+          startSignMesh.userData.sliced = true;
+          const { half1, half2 } = sliceMeshByCrossProduct(startSignMesh, startSignMesh.position, sliceDirWorld, viewDirWorld);
+          if (half1) { scene.add(half1); slicedHalves.push(half1); }
+          if (half2) { scene.add(half2); slicedHalves.push(half2); }
+          scene.remove(startSignMesh);
+          startSignMesh = null;
+          startGame();
+          return;
+        }
+      }
+
+      for (let i = activeTargets.length - 1; i >= 0; i--) {
+        const target = activeTargets[i];
+        if (target.userData.sliced) continue;
+
+        const startProj = ndcToWorldAtZ(dragStartNDC, target.position.z);
+        const endProj = ndcToWorldAtZ(dragCurrentNDC, target.position.z);
+
+        if (segmentSphereIntersect(startProj, endProj, target.position, target.userData.radius * 1.15)) {
+          target.userData.sliced = true;
+
+          const { half1, half2 } = sliceMeshByCrossProduct(
+            target,
+            target.position,
+            sliceDirWorld,
+            viewDirWorld
+          );
+
+          if (half1) { scene.add(half1); slicedHalves.push(half1); }
+          if (half2) { scene.add(half2); slicedHalves.push(half2); }
+
+          if (target.userData.type === 'trash') {
+            gameState.score = Math.max(0, gameState.score + target.userData.points);
+            gameState.combo = 0;
+            gameState.lives -= 1;
+
+            spawnJuiceSplash(target.position, 0x333333, 22);
+            spawnFloatingText3D(`쓰레기통! ${target.userData.points}점`, target.position, '#ff4d4d');
+            updateDiegeticBoard('⚠️ 쓰레기통을 베어 감점되었습니다!');
+
+            if (gameState.lives <= 0) {
+              triggerGameOver();
+            }
+          } else {
+            const now = performance.now();
+            if (now - gameState.lastSliceTime < 550) {
+              gameState.combo++;
+            } else {
+              gameState.combo = 1;
+            }
+            gameState.lastSliceTime = now;
+
+            const bonus = gameState.combo > 1 ? gameState.combo * 5 : 0;
+            const totalGain = target.userData.points + bonus;
+            gameState.score += totalGain;
+
+            spawnJuiceSplash(target.position, target.userData.innerColor, 20);
+            const label = bonus > 0 ? `+${totalGain} (${gameState.combo}연속!)` : `+${totalGain}`;
+            spawnFloatingText3D(label, target.position, '#80ed99');
+            updateDiegeticBoard(`${target.userData.name} 단면 절단 성공!`);
+          }
+
+          scene.remove(target);
+          activeTargets.splice(i, 1);
+        }
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 6. 게임 루프 및 상태 제어
+     * ============================================================================
+     */
+    let spawnTimer = 0;
+    let spawnInterval = 1.35;
+
+    function startGame() {
+      gameState.score = 0;
+      gameState.combo = 0;
+      gameState.lives = 3;
+      gameState.isPlaying = true;
+      gameState.isGameOver = false;
+      spawnInterval = 1.35;
+
+      activeTargets.forEach(t => scene.remove(t));
+      activeTargets.length = 0;
+      updateDiegeticBoard('수련 시작! 과일을 가르세요!');
+    }
+
+    function triggerGameOver() {
+      gameState.isPlaying = false;
+      gameState.isGameOver = true;
+      updateDiegeticBoard(`수련 종료! 최종 점수: ${gameState.score}점`);
+      createStartSign('다시 도전');
+    }
+
+    updateDiegeticBoard('나무 팻말을 베어 수련을 시작하세요!');
+    createStartSign('수련 시작');
+
+    const clock = new THREE.Clock();
+    const GRAVITY = -11.5;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (startSignMesh) {
+        startSignMesh.position.y = -0.6 + Math.sin(performance.now() * 0.003) * 0.12;
+        startSignMesh.rotation.y = Math.sin(performance.now() * 0.002) * 0.12;
+      }
+
+      if (gameState.isPlaying && !gameState.isGameOver) {
+        spawnTimer += dt;
+        if (spawnTimer >= spawnInterval) {
+          spawnTimer = 0;
+          const batchCount = Math.random() < 0.4 ? 2 : 1;
+          for (let b = 0; b < batchCount; b++) spawnEntity();
+          spawnInterval = Math.max(0.68, spawnInterval - 0.015);
+        }
+      }
+
+      for (let i = activeTargets.length - 1; i >= 0; i--) {
+        const obj = activeTargets[i];
+        obj.userData.velocity.y += GRAVITY * dt;
+        obj.position.addScaledVector(obj.userData.velocity, dt);
+
+        obj.rotation.x += obj.userData.rotVel.x * dt;
+        obj.rotation.y += obj.userData.rotVel.y * dt;
+        obj.rotation.z += obj.userData.rotVel.z * dt;
+
+        if (obj.position.y < -6.5) {
+          scene.remove(obj);
+          activeTargets.splice(i, 1);
+        }
+      }
+
+      for (let i = slicedHalves.length - 1; i >= 0; i--) {
+        const half = slicedHalves[i];
+        half.userData.velocity.y += GRAVITY * dt;
+        half.position.addScaledVector(half.userData.velocity, dt);
+
+        half.rotation.x += half.userData.rotVel.x * dt;
+        half.rotation.y += half.userData.rotVel.y * dt;
+        half.rotation.z += half.userData.rotVel.z * dt;
+
+        half.userData.life -= dt;
+        if (half.userData.life <= 0 || half.position.y < -7.5) {
+          scene.remove(half);
+          slicedHalves.splice(i, 1);
+        }
+      }
+
+      for (let i = juiceParticles.length - 1; i >= 0; i--) {
+        const p = juiceParticles[i];
+        p.vel.y += GRAVITY * 0.7 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.life -= dt;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          juiceParticles.splice(i, 1);
+        }
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.sprite.position.y += ft.vy * dt;
+        ft.life -= dt;
+        ft.sprite.material.opacity = Math.max(0, ft.life);
+        if (ft.life <= 0) {
+          scene.remove(ft.sprite);
+          floatingTexts.splice(i, 1);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'fruit_slicer_3d.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Cross-Product Cross-Section Slicer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+  #hud {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 10;
+    background: rgba(22, 27, 34, 0.85);
+    border: 1px solid #30363d;
+    border-radius: 10px;
+    padding: 14px 18px;
+    backdrop-filter: blur(6px);
+    max-width: 340px;
+  }
+  h1 { font-size: 17px; color: #58a6ff; margin-bottom: 6px; }
+  p.desc { font-size: 12px; color: #8b949e; line-height: 1.45; margin-bottom: 10px; }
+  .stat-row { display: flex; justify-content: space-between; font-size: 13px; margin: 4px 0; }
+  .stat-val { font-weight: bold; color: #3fb950; }
+  .math-box {
+    margin-top: 10px;
+    padding: 8px 10px;
+    background: #0d1117;
+    border-left: 3px solid #f78166;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    color: #c9d1d9;
+    line-height: 1.4;
+  }
+  #controls {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    z-index: 10;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  button {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  button:hover { background: #30363d; border-color: #8b949e; }
+  button.primary { background: #238636; border-color: #2ea043; color: #fff; font-weight: bold; }
+  button.primary:hover { background: #2ea043; }
+  #cross-view-panel {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 10;
+    background: rgba(22, 27, 34, 0.85);
+    border: 1px solid #30363d;
+    border-radius: 10px;
+    padding: 12px;
+    text-align: center;
+  }
+  #cross-view-panel h2 { font-size: 13px; color: #d2a8ff; margin-bottom: 8px; }
+  #sectionCanvas {
+    background: #090c10;
+    border: 1px solid #21262d;
+    border-radius: 6px;
+    display: block;
+  }
+  #msg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 22px;
+    font-weight: bold;
+    color: #ffa657;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  canvas#mainCanvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <h1>외적(Cross Product) 단면도 슬라이서</h1>
+  <p class="desc">
+    • <b>드래그 (좌클릭)</b>: 3D 도형을 가로지르는 절단선 긋기<br>
+    • <b>우클릭 드래그</b>: 3D 시점 회전<br>
+    • 절단선 벡터 <b>S</b>와 시선 벡터 <b>V</b>의 외적 <b>N = S × V</b>로 절단 평면의 법선을 계산합니다.
+  </p>
+  <div class="stat-row"><span>현재 도형:</span><span class="stat-val" id="shapeName">정육면체 (Cube)</span></div>
+  <div class="stat-row"><span>분리된 조각 수:</span><span class="stat-val" id="pieceCount">1</span></div>
+  <div class="stat-row"><span>절단 횟수:</span><span class="stat-val" id="cutCount">0</span></div>
+  <div class="math-box" id="mathLog">
+    N = S × V = (0.00, 0.00, 0.00)<br>
+    단면 꼭짓점: 대기 중...
+  </div>
+</div>
+
+<div id="cross-view-panel">
+  <h2>2D 절단 단면도 (Cross-Section)</h2>
+  <canvas id="sectionCanvas" width="210" height="210"></canvas>
+  <div style="font-size:11px; color:#8b949e; margin-top:6px;" id="areaText">단면 넓이: 0.00</div>
+</div>
+
+<div id="msg">SLICE!</div>
+
+<div id="controls">
+  <button class="primary" onclick="game.resetShape('cube')">정육면체 (Cube)</button>
+  <button onclick="game.resetShape('prism')">육각기둥 (Hex Prism)</button>
+  <button onclick="game.resetShape('octa')">팔면체 (Octahedron)</button>
+  <button onclick="game.resetShape('pyramid')">사각뿔 (Pyramid)</button>
+</div>
+
+<canvas id="mainCanvas"></canvas>
+
+<script>
+// ==========================================
+// 1. 3D 벡터 수학 및 외적(Cross Product) 유틸리티
+// ==========================================
+const Vec3 = {
+  add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }),
+  sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }),
+  scale: (v, s) => ({ x: v.x * s, y: v.y * s, z: v.z * s }),
+  dot: (a, b) => a.x * b.x + a.y * b.y + a.z * b.z,
+  cross: (a, b) => ({
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x
+  }),
+  len: (v) => Math.hypot(v.x, v.y, v.z),
+  norm: (v) => {
+    const l = Math.hypot(v.x, v.y, v.z) || 1;
+    return { x: v.x / l, y: v.y / l, z: v.z / l };
+  }
+};
+
+// ==========================================
+// 2. 다면체(Polyhedron) 생성 및 평면 절단(CSG) 로직
+// ==========================================
+class Polyhedron {
+  constructor(faces, colorHue = 205) {
+    this.faces = faces; // 각 face: { verts: [Vec3...], isCap: boolean }
+    this.offset = { x: 0, y: 0, z: 0 };
+    this.vel = { x: 0, y: 0, z: 0 };
+    this.hue = colorHue;
+  }
+
+  // 평면 (normal N, 기준점 P0)으로 다면체를 두 개로 절단
+  slice(planeN, planeP) {
+    const EPS = 1e-5;
+    const frontFaces = [];
+    const backFaces = [];
+    const capEdges = []; // 단면(Cap)을 구성할 교차 선분들
+
+    for (const face of this.faces) {
+      const verts = face.verts;
+      const dists = verts.map(v => Vec3.dot(Vec3.sub(Vec3.add(v, this.offset), planeP), planeN));
+
+      const fVerts = [];
+      const bVerts = [];
+      const intersectPts = [];
+
+      for (let i = 0; i < verts.length; i++) {
+        const j = (i + 1) % verts.length;
+        const v1 = verts[i], v2 = verts[j];
+        const d1 = dists[i], d2 = dists[j];
+
+        if (d1 >= -EPS) fVerts.push(v1);
+        if (d1 <= EPS) bVerts.push(v1);
+
+        // 선분이 평면을 가로지르는 경우 선형 보간으로 교점 계산
+        if ((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) {
+          const t = d1 / (d1 - d2);
+          const inter = Vec3.add(v1, Vec3.scale(Vec3.sub(v2, v1), t));
+          fVerts.push(inter);
+          bVerts.push(inter);
+          intersectPts.push(inter);
+        }
+      }
+
+      if (fVerts.length >= 3) frontFaces.push({ verts: this.cleanVerts(fVerts), isCap: face.isCap });
+      if (bVerts.length >= 3) backFaces.push({ verts: this.cleanVerts(bVerts), isCap: face.isCap });
+
+      if (intersectPts.length === 2) {
+        capEdges.push([intersectPts[0], intersectPts[1]]);
+      }
+    }
+
+    // 실제로 두 조각으로 나뉘었을 때만 단면(Cap) 다각형 생성
+    if (frontFaces.length > 0 && backFaces.length > 0 && capEdges.length >= 3) {
+      const capPoly = this.buildCapPolygon(capEdges, planeN);
+      if (capPoly.length >= 3) {
+        // 앞조각 단면 법선은 -planeN 방향, 뒷조각 단면 법선은 +planeN 방향
+        frontFaces.push({ verts: [...capPoly].reverse(), isCap: true });
+        backFaces.push({ verts: [...capPoly], isCap: true });
+
+        const pFront = new Polyhedron(frontFaces, this.hue);
+        const pBack = new Polyhedron(backFaces, (this.hue + 25) % 360);
+        pFront.offset = { ...this.offset };
+        pBack.offset = { ...this.offset };
+        // 외적 법선 방향으로 살짝 벌어지는 물리 효과
+        pFront.vel = Vec3.add(this.vel, Vec3.scale(planeN, 0.35));
+        pBack.vel = Vec3.add(this.vel, Vec3.scale(planeN, -0.35));
+        return { sliced: true, front: pFront, back: pBack, capPoly };
+      }
+    }
+    return { sliced: false };
+  }
+
+  cleanVerts(verts) {
+    const res = [];
+    for (const v of verts) {
+      if (res.length === 0 || Vec3.len(Vec3.sub(v, res[res.length - 1])) > 1e-4) {
+        res.push(v);
+      }
+    }
+    if (res.length > 1 && Vec3.len(Vec3.sub(res[0], res[res.length - 1])) < 1e-4) {
+      res.pop();
+    }
+    return res;
+  }
+
+  // 교점들을 무게중심 기준으로 외적(Cross Product)을 사용해 각도순(반시계) 정렬
+  buildCapPolygon(edges, planeN) {
+    const pts = [];
+    for (const [a, b] of edges) {
+      for (const p of [a, b]) {
+        if (!pts.some(q => Vec3.len(Vec3.sub(p, q)) < 1e-3)) pts.push(p);
+      }
+    }
+    if (pts.length < 3) return [];
+
+    // 무게중심 계산
+    let center = { x: 0, y: 0, z: 0 };
+    for (const p of pts) center = Vec3.add(center, p);
+    center = Vec3.scale(center, 1 / pts.length);
+
+    // 단면 평면 위의 로컬 기저 벡터 U, V 생성 (외적 활용)
+    const u = Vec3.norm(Vec3.sub(pts[0], center));
+    const v = Vec3.cross(planeN, u);
+
+    pts.sort((a, b) => {
+      const da = Vec3.sub(a, center);
+      const db = Vec3.sub(b, center);
+      const angA = Math.atan2(Vec3.dot(da, v), Vec3.dot(da, u));
+      const angB = Math.atan2(Vec3.dot(db, v), Vec3.dot(db, u));
+      return angA - angB;
+    });
+    return pts;
+  }
+}
+
+// 기본 도형 팩토리
+function createShape(type) {
+  const s = 1.2;
+  if (type === 'cube') {
+    const v = [
+      {x:-s,y:-s,z:-s}, {x:s,y:-s,z:-s}, {x:s,y:s,z:-s}, {x:-s,y:s,z:-s},
+      {x:-s,y:-s,z:s},  {x:s,y:-s,z:s},  {x:s,y:s,z:s},  {x:-s,y:s,z:s}
+    ];
+    const idx = [
+      [0,3,2,1], [4,5,6,7], [0,1,5,4], [2,3,7,6], [0,4,7,3], [1,2,6,5]
+    ];
+    return new Polyhedron(idx.map(f => ({ verts: f.map(i => ({...v[i]})), isCap: false })), 205);
+  }
+  if (type === 'prism') {
+    const n = 6, r = 1.35, h = 1.2;
+    const top = [], bot = [], faces = [];
+    for (let i = 0; i < n; i++) {
+      const ang = (i * 2 * Math.PI) / n;
+      top.push({ x: Math.cos(ang)*r, y: h, z: Math.sin(ang)*r });
+      bot.push({ x: Math.cos(ang)*r, y: -h, z: Math.sin(ang)*r });
+    }
+    faces.push({ verts: [...top].reverse(), isCap: false });
+    faces.push({ verts: [...bot], isCap: false });
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      faces.push({ verts: [bot[i], bot[j], top[j], top[i]], isCap: false });
+    }
+    return new Polyhedron(faces, 165);
+  }
+  if (type === 'octa') {
+    const r = 1.65;
+    const top = {x:0, y:r, z:0}, bot = {x:0, y:-r, z:0};
+    const ring = [{x:r,y:0,z:0}, {x:0,y:0,z:r}, {x:-r,y:0,z:0}, {x:0,y:0,z:-r}];
+    const faces = [];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      faces.push({ verts: [top, ring[j], ring[i]], isCap: false });
+      faces.push({ verts: [bot, ring[i], ring[j]], isCap: false });
+    }
+    return new Polyhedron(faces, 280);
+  }
+  if (type === 'pyramid') {
+    const r = 1.45, h = 1.45;
+    const apex = {x:0, y:h, z:0};
+    const base = [{x:-r,y:-h,z:-r}, {x:r,y:-h,z:-r}, {x:r,y:-h,z:r}, {x:-r,y:-h,z:r}];
+    const faces = [{ verts: [base[0], base[3], base[2], base[1]], isCap: false }];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      faces.push({ verts: [apex, base[j], base[i]], isCap: false });
+    }
+    return new Polyhedron(faces, 35);
+  }
+}
+
+// ==========================================
+// 3. 게임 엔진 (입력 / 업데이트 / 3D 투영 렌더링)
+// ==========================================
+class SliceGame {
+  constructor() {
+    this.canvas = document.getElementById('mainCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.secCanvas = document.getElementById('sectionCanvas');
+    this.secCtx = this.secCanvas.getContext('2d');
+
+    this.yaw = 0.55;
+    this.pitch = 0.45;
+    this.camDist = 6.2;
+
+    this.pieces = [];
+    this.cutCount = 0;
+    this.lastCap = null;
+    this.lastNormal = null;
+
+    this.isSlicing = false;
+    this.isRotating = false;
+    this.sliceStart = null;
+    this.sliceEnd = null;
+    this.lastMouse = null;
+
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.bindInput();
+    this.resetShape('cube');
+    this.loop();
+  }
+
+  resize() {
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight;
+  }
+
+  resetShape(type) {
+    const names = {
+      cube: '정육면체 (Cube)',
+      prism: '육각기둥 (Hex Prism)',
+      octa: '팔면체 (Octahedron)',
+      pyramid: '사각뿔 (Pyramid)'
+    };
+    document.getElementById('shapeName').textContent = names[type];
+    this.pieces = [createShape(type)];
+    this.cutCount = 0;
+    this.lastCap = null;
+    this.updateStats();
+    this.drawSectionView();
+  }
+
+  updateStats() {
+    document.getElementById('pieceCount').textContent = this.pieces.length;
+    document.getElementById('cutCount').textContent = this.cutCount;
+  }
+
+  // 카메라 기저 벡터 계산 (Right, Up, Forward)
+  getCameraBasis() {
+    const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+    const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+
+    // 카메라 위치에서 원점을 바라보는 시선 벡터 (Forward)
+    const camPos = {
+      x: this.camDist * cp * sy,
+      y: this.camDist * sp,
+      z: this.camDist * cp * cy
+    };
+    const forward = Vec3.norm(Vec3.scale(camPos, -1));
+    const worldUp = { x: 0, y: 1, z: 0 };
+    // 외적으로 카메라의 오른쪽(Right)과 위쪽(Up) 벡터 산출
+    const right = Vec3.norm(Vec3.cross(forward, worldUp));
+    const up = Vec3.cross(right, forward);
+
+    return { camPos, forward, right, up };
+  }
+
+  // 3D 월드 좌표 -> 2D 화면 좌표 원근 투영
+  project(p, basis) {
+    const rel = Vec3.sub(p, basis.camPos);
+    const x = Vec3.dot(rel, basis.right);
+    const y = Vec3.dot(rel, basis.up);
+    const z = Vec3.dot(rel, basis.forward);
+    const fov = Math.min(this.canvas.width, this.canvas.height) * 0.85;
+    const scale = fov / Math.max(z, 0.1);
+    return {
+      x: this.canvas.width / 2 + x * scale,
+      y: this.canvas.height / 2 - y * scale,
+      z
+    };
+  }
+
+  // 화면 2D 좌표를 3D 공간상의 Ray 방향으로 변환
+  screenToWorldRay(sx, sy, basis) {
+    const fov = Math.min(this.canvas.width, this.canvas.height) * 0.85;
+    const nx = (sx - this.canvas.width / 2) / fov;
+    const ny = -(sy - this.canvas.height / 2) / fov;
+    const dir = Vec3.add(
+      basis.forward,
+      Vec3.add(Vec3.scale(basis.right, nx), Vec3.scale(basis.up, ny))
+    );
+    return Vec3.norm(dir);
+  }
+
+  bindInput() {
+    this.canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    this.canvas.addEventListener('mousedown', e => {
+      if (e.button === 0) {
+        this.isSlicing = true;
+        this.sliceStart = { x: e.clientX, y: e.clientY };
+        this.sliceEnd = { x: e.clientX, y: e.clientY };
+      } else if (e.button === 2) {
+        this.isRotating = true;
+        this.lastMouse = { x: e.clientX, y: e.clientY };
+      }
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (this.isSlicing) {
+        this.sliceEnd = { x: e.clientX, y: e.clientY };
+      } else if (this.isRotating && this.lastMouse) {
+        const dx = e.clientX - this.lastMouse.x;
+        const dy = e.clientY - this.lastMouse.y;
+        this.yaw -= dx * 0.008;
+        this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + dy * 0.008));
+        this.lastMouse = { x: e.clientX, y: e.clientY };
+      }
+    });
+
+    window.addEventListener('mouseup', e => {
+      if (e.button === 0 && this.isSlicing) {
+        this.isSlicing = false;
+        this.performSlice();
+      } else if (e.button === 2) {
+        this.isRotating = false;
+      }
+    });
+  }
+
+  performSlice() {
+    if (!this.sliceStart || !this.sliceEnd) return;
+    const dist = Math.hypot(this.sliceEnd.x - this.sliceStart.x, this.sliceEnd.y - this.sliceStart.y);
+    if (dist < 25) return;
+
+    const basis = this.getCameraBasis();
+    // 시작점과 끝점으로 향하는 두 3D 시선 레이(Ray) 계산
+    const rayA = this.screenToWorldRay(this.sliceStart.x, this.sliceStart.y, basis);
+    const rayB = this.screenToWorldRay(this.sliceEnd.x, this.sliceEnd.y, basis);
+
+    // 핵심: 두 벡터의 외적(Cross Product)으로 절단 평면의 법선 벡터 N 생성!
+    const planeNormal = Vec3.norm(Vec3.cross(rayA, rayB));
+    const planePoint = basis.camPos;
+
+    const nextPieces = [];
+    let anySliced = false;
+
+    for (const piece of this.pieces) {
+      const res = piece.slice(planeNormal, planePoint);
+      if (res.sliced) {
+        nextPieces.push(res.front, res.back);
+        this.lastCap = res.capPoly;
+        this.lastNormal = planeNormal;
+        anySliced = true;
+      } else {
+        nextPieces.push(piece);
+      }
+    }
+
+    if (anySliced) {
+      this.pieces = nextPieces;
+      this.cutCount++;
+      this.updateStats();
+      this.drawSectionView();
+      this.showSliceBanner();
+
+      document.getElementById('mathLog').innerHTML =
+        `N = RayA × RayB = (${planeNormal.x.toFixed(2)}, ${planeNormal.y.toFixed(2)}, ${planeNormal.z.toFixed(2)})<br>` +
+        `생성된 단면 꼭짓점: ${this.lastCap.length}각형`;
+    }
+  }
+
+  showSliceBanner() {
+    const el = document.getElementById('msg');
+    el.style.opacity = '1';
+    clearTimeout(this.msgTimer);
+    this.msgTimer = setTimeout(() => { el.style.opacity = '0'; }, 550);
+  }
+
+  // 우측 상단 2D 단면도(Cross-Section) 투영 렌더링
+  drawSectionView() {
+    const ctx = this.secCtx;
+    const w = this.secCanvas.width, h = this.secCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // 그리드 배경
+    ctx.strokeStyle = '#161b22';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= w; i += 21) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+    }
+
+    if (!this.lastCap || this.lastCap.length < 3 || !this.lastNormal) {
+      document.getElementById('areaText').textContent = '단면 넓이: 0.00';
+      return;
+    }
+
+    // 3D 단면 다각형을 평면의 로컬 2D 좌표계로 변환 (외적 기저 사용)
+    let center = { x: 0, y: 0, z: 0 };
+    for (const p of this.lastCap) center = Vec3.add(center, p);
+    center = Vec3.scale(center, 1 / this.lastCap.length);
+
+    const u = Vec3.norm(Vec3.sub(this.lastCap[0], center));
+    const v = Vec3.cross(this.lastNormal, u);
+
+    const pts2D = this.lastCap.map(p => {
+      const rel = Vec3.sub(p, center);
+      return { x: Vec3.dot(rel, u), y: Vec3.dot(rel, v) };
+    });
+
+    // 신발끈 공식(외적의 크기 합)으로 단면 넓이 계산
+    let area = 0;
+    for (let i = 0; i < pts2D.length; i++) {
+      const j = (i + 1) % pts2D.length;
+      area += pts2D[i].x * pts2D[j].y - pts2D[j].x * pts2D[i].y;
+    }
+    area = Math.abs(area) * 0.5;
+    document.getElementById('areaText').textContent = `단면 넓이: ${area.toFixed(2)} (${pts2D.length}각형)`;
+
+    const scale = 48;
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+
+    ctx.beginPath();
+    pts2D.forEach((pt, idx) => {
+      const px = pt.x * scale, py = -pt.y * scale;
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+
+    ctx.fillStyle = 'rgba(247, 129, 102, 0.32)';
+    ctx.fill();
+    ctx.strokeStyle = '#f78166';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // 꼭짓점 표시
+    ctx.fillStyle = '#ffa657';
+    for (const pt of pts2D) {
+      ctx.beginPath();
+      ctx.arc(pt.x * scale, -pt.y * scale, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  update() {
+    for (const p of this.pieces) {
+      p.offset = Vec3.add(p.offset, Vec3.scale(p.vel, 0.016));
+      p.vel = Vec3.scale(p.vel, 0.92); // 감쇠
+    }
+  }
+
+  render() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    const basis = this.getCameraBasis();
+
+    // 모든 조각의 면(Face)을 수집하여 화가 알고리즘(Z-정렬)으로 렌더링
+    const renderList = [];
+    const lightDir = Vec3.norm({ x: 0.5, y: 0.8, z: 0.6 });
+
+    for (const piece of this.pieces) {
+      for (const face of piece.faces) {
+        if (face.verts.length < 3) continue;
+        const worldVerts = face.verts.map(v => Vec3.add(v, piece.offset));
+
+        // 외적(Cross Product)으로 면의 법선 벡터 계산 -> 은면 제거(Backface Culling) 및 조명 계산
+        const e1 = Vec3.sub(worldVerts[1], worldVerts[0]);
+        const e2 = Vec3.sub(worldVerts[2], worldVerts[0]);
+        const normal = Vec3.norm(Vec3.cross(e1, e2));
+
+        const toCam = Vec3.sub(basis.camPos, worldVerts[0]);
+        if (Vec3.dot(normal, toCam) <= 0) continue; // 뒷면 스킵
+
+        const projVerts = worldVerts.map(v => this.project(v, basis));
+        const avgZ = projVerts.reduce((acc, v) => acc + v.z, 0) / projVerts.length;
+        const diff = Math.max(0.25, Vec3.dot(normal, lightDir));
+
+        renderList.push({
+          projVerts,
+          avgZ,
+          diff,
+          isCap: face.isCap,
+          hue: piece.hue
+        });
+      }
+    }
+
+    renderList.sort((a, b) => b.avgZ - a.avgZ);
+
+    for (const item of renderList) {
+      ctx.beginPath();
+      item.projVerts.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+
+      if (item.isCap) {
+        // 외적으로 잘려 나온 내부 단면 강조 색상
+        const light = Math.floor(45 + item.diff * 25);
+        ctx.fillStyle = `hsl(14, 85%, ${light}%)`;
+      } else {
+        const light = Math.floor(30 + item.diff * 35);
+        ctx.fillStyle = `hsl(${item.hue}, 65%, ${light}%)`;
+      }
+      ctx.fill();
+
+      ctx.strokeStyle = item.isCap ? '#ffa657' : 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = item.isCap ? 1.8 : 1.2;
+      ctx.stroke();
+    }
+
+    // 드래그 중인 레이저 절단선 그리기
+    if (this.isSlicing && this.sliceStart && this.sliceEnd) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(this.sliceStart.x, this.sliceStart.y);
+      ctx.lineTo(this.sliceEnd.x, this.sliceEnd.y);
+      ctx.strokeStyle = '#ff7b72';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffa657';
+      ctx.beginPath(); ctx.arc(this.sliceStart.x, this.sliceStart.y, 5, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(this.sliceEnd.x, this.sliceEnd.y, 5, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  loop() {
+    this.update();
+    this.render();
+    requestAnimationFrame(() => this.loop());
+  }
+}
+
+const game = new SliceGame();
+</script>
+</body>
+</html>

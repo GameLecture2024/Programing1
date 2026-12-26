@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 660" width="1000" height="660">
+  <defs>
+    <marker id="arrow-game" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <marker id="inherit-game" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+      <path d="M 1 1 L 11 6 L 1 11 z" fill="#0f1115" stroke="#34d399" stroke-width="1.5" />
+    </marker>
+    <style>
+      .bg-g { fill: #0f1115; }
+      .title-banner-g { fill: #064e3b; stroke: #10b981; stroke-width: 1.5; }
+      .title-text-g { font-family: sans-serif; font-size: 18px; font-weight: bold; fill: #a7f3d0; }
+      .box-g { fill: #1e222b; stroke: #10b981; stroke-width: 1.5; rx: 6; }
+      .box-header-g { fill: #047857; }
+      .class-name-g { font-family: monospace; font-size: 15px; font-weight: bold; fill: #ffffff; }
+      .stereotype-g { font-family: monospace; font-size: 11px; fill: #a7f3d0; }
+      .member-g { font-family: monospace; font-size: 12.5px; fill: #e2e8f0; }
+      .divider-g { stroke: #334155; stroke-width: 1; }
+      .line-g { stroke: #34d399; stroke-width: 1.5; fill: none; marker-end: url(#arrow-game); }
+      .line-inherit { stroke: #34d399; stroke-width: 1.5; fill: none; marker-end: url(#inherit-game); }
+      .label-g { font-family: sans-serif; font-size: 11.5px; fill: #94a3b8; }
+    </style>
+  </defs>
+
+  <rect class="bg-g" width="1000" height="660" />
+  <rect class="title-banner-g" x="20" y="15" width="960" height="40" rx="6" />
+  <text class="title-text-g" x="40" y="41">GAME LAYER — 3D Fruit Slicer Rules, Entities, Blade &amp; Diegetic UI</text>
+
+  <!-- FruitSlicerGame -->
+  <g transform="translate(350, 75)">
+    <rect class="box-g" width="300" height="160" />
+    <path d="M 6 0 L 294 0 Q 300 0 300 6 L 300 34 L 0 34 L 0 6 Q 0 0 6 0 Z" class="box-header-g" />
+    <text class="class-name-g" x="150" y="22" text-anchor="middle">FruitSlicerGame</text>
+    <text class="member-g" x="12" y="54">- score: number</text>
+    <text class="member-g" x="12" y="72">- lives: number</text>
+    <text class="member-g" x="12" y="90">- activeEntities: SliceableObject[]</text>
+    <line class="divider-g" x1="0" y1="100" x2="300" y2="100" />
+    <text class="member-g" x="12" y="118">+ update(dt: number): void</text>
+    <text class="member-g" x="12" y="136">+ spawnWave(): void</text>
+    <text class="member-g" x="12" y="154">+ checkSliceCollisions(): void</text>
+  </g>
+
+  <!-- BladeController -->
+  <g transform="translate(30, 295)">
+    <rect class="box-g" width="280" height="170" />
+    <path d="M 6 0 L 274 0 Q 280 0 280 6 L 280 34 L 0 34 L 0 6 Q 0 0 6 0 Z" class="box-header-g" />
+    <text class="class-name-g" x="140" y="22" text-anchor="middle">BladeController</text>
+    <text class="member-g" x="12" y="54">+ bladeMesh: THREE.Mesh</text>
+    <text class="member-g" x="12" y="72">+ slicePlane: THREE.Plane</text>
+    <line class="divider-g" x1="0" y1="84" x2="280" y2="84" />
+    <text class="member-g" x="12" y="104">+ updateTrail(input): void</text>
+    <text class="member-g" x="12" y="122">+ computeCutNormal(): Vector3</text>
+    <text class="member-g" x="12" y="140">+ absorbJuiceColor(color): void</text>
+  </g>
+
+  <!-- SliceableObject -->
+  <g transform="translate(350, 295)">
+    <rect class="box-g" width="300" height="175" />
+    <path d="M 6 0 L 294 0 Q 300 0 300 6 L 300 34 L 0 34 L 0 6 Q 0 0 6 0 Z" class="box-header-g" />
+    <text class="class-name-g" x="150" y="22" text-anchor="middle">SliceableObject</text>
+    <text class="stereotype-g" x="150" y="50" text-anchor="middle">&lt;&lt;Abstract&gt;&gt;</text>
+    <text class="member-g" x="12" y="68">+ mesh: THREE.Mesh</text>
+    <text class="member-g" x="12" y="86">+ velocity: THREE.Vector3</text>
+    <text class="member-g" x="12" y="104">+ isSliced: boolean</text>
+    <line class="divider-g" x1="0" y1="114" x2="300" y2="114" />
+    <text class="member-g" x="12" y="134">+ updatePhysics(dt): void</text>
+    <text class="member-g" x="12" y="152">+ onSlice(plane): Mesh[]</text>
+  </g>
+
+  <!-- Fruit -->
+  <g transform="translate(270, 520)">
+    <rect class="box-g" width="210" height="115" />
+    <path d="M 6 0 L 204 0 Q 210 0 210 6 L 210 34 L 0 34 L 0 6 Q 0 0 6 0 Z" class="box-header-g" />
+    <text class="class-name-g" x="105" y="22" text-anchor="middle">Fruit</text>
+    <text class="member-g" x="12" y="54">+ fruitType: string</text>
+    <text class="member-g" x="12" y="72">+ juiceColor: Color</text>
+    <line class="divider-g" x1="0" y1="82" x2="210" y2="82" />
+    <text class="member-g" x="12" y="102">+ onSlice(plane): Mesh[]</text>
+  </g>
+
+  <!-- TrashCan -->
+  <g transform="translate(520, 520)">
+    <rect class="box-g" width="210" height="115" />
+    <path d="M 6 0 L 204 0 Q 210 0 210 6 L 210 34 L 0 34 L 0 6 Q 0 0 6 0 Z" class="box-header-g" />
+    <text class="class-name-g" x="105" y="22" text-anchor="middle">TrashCan</text>
+    <text class="member-g" x="12" y="54">+ penaltyDamage: int</text>
+    <line class="divider-g" x1="0" y1="68" x2="210" y2="68" />
+    <text class="member-g" x="12" y="92">+ onSlice(plane): Mesh[]</text>
+  </g>
+
+  <!-- JuiceParticleSystem -->
+  <g transform="translate(690, 295)">
+    <rect class="box-g" width="280" height="115" />
+    <path d="M 6 0 L 274 0 Q 280 0 280 6 L 280 34 L 0 34 L 0 6 Q 0 0 6 0 Z" class="box-header-g" />
+    <text class="class-name-g" x="140" y="22" text-anchor="middle">JuiceParticleSystem</text>
+    <text class="member-g" x="12" y="54">- droplets: Particle[]</text>
+    <line class="divider-g" x1="0" y1="64" x2="280" y2="64" />
+    <text class="member-g" x="12" y="84">+ emitSplash(pos, color): void</text>
+    <text class="member-g" x="12" y="102">+ updateAbsorption(bladePos)</text>
+  </g>
+
+  <!-- DiegeticHUD -->
+  <g transform="translate(690, 425)">
+    <rect class="box-g" width="280" height="115" />
+    <path d="M 6 0 L 274 0 Q 280 0 280 6 L 280 34 L 0 34 L 0 6 Q 0 0 6 0 Z" class="box-header-g" />
+    <text class="class-name-g" x="140" y="22" text-anchor="middle">DiegeticHUD</text>
+    <text class="member-g" x="12" y="54">- worldLabels: Sprite[]</text>
+    <line class="divider-g" x1="0" y1="64" x2="280" y2="64" />
+    <text class="member-g" x="12" y="84">+ spawnFloatingScore(pos, val)</text>
+    <text class="member-g" x="12" y="102">+ updateBladeGauge(combo)</text>
+  </g>
+
+  <!-- Connections -->
+  <path class="line-g" d="M 400 235 L 180 291" />
+  <text class="label-g" x="235" y="258">controls</text>
+
+  <path class="line-g" d="M 500 235 L 500 291" />
+  <text class="label-g" x="510" y="268">spawns &amp; updates</text>
+
+  <path class="line-g" d="M 600 235 L 820 291" />
+  <text class="label-g" x="720" y="258">triggers FX</text>
+
+  <path class="line-g" d="M 650 185 L 985 185 L 985 480 L 974 480" />
+  <text class="label-g" x="885" y="177">updates UI</text>
+
+  <!-- Inheritance arrows -->
+  <path class="line-inherit" d="M 375 520 L 450 472" />
+  <path class="line-inherit" d="M 625 520 L 550 472" />
+</svg>

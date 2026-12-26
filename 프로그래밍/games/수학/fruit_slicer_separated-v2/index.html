@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Cross-Product Fruit Slicer</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #161925; user-select: none; font-family: sans-serif; }
+    canvas { display: block; }
+    #error-banner {
+      display: none;
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #e63946;
+      color: #fff;
+      padding: 14px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      z-index: 999;
+    }
+  </style>
+  <!-- CDN 다중 폴백으로 Three.js 로드 (file:// 환경에서도 동작) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+          onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';"></script>
+</head>
+<body>
+  <div id="error-banner">Three.js 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인하거나 로컬 서버로 실행해 주세요.</div>
+
+  <!-- 데이터 계층 -->
+  <script src="./data/gameData.js"></script>
+
+  <!-- 기능 계층 -->
+  <script src="./js/MeshSlicer.js"></script>
+  <script src="./js/Entities.js"></script>
+  <script src="./js/DiegeticSwordAndUI.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>
