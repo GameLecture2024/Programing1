@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Enter the Classic Arsenal - Top-Down Bullet Hell</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  body { background: #0f0e13; overflow: hidden; font-family: 'Segoe UI', Malgun Gothic, sans-serif; color: #fff; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+  #ui {
+    position: fixed; inset: 0; pointer-events: none;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 18px 24px;
+  }
+  .top-row { display: flex; justify-content: space-between; align-items: flex-start; }
+  .hud-box {
+    background: rgba(18, 16, 24, 0.85); border: 2px solid #3a3548;
+    padding: 10px 16px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  }
+  #hearts { font-size: 22px; letter-spacing: 3px; color: #ff4757; }
+  #blanks { font-size: 16px; color: #70a1ff; margin-top: 4px; font-weight: 700; }
+  #floor-info { text-align: center; }
+  #floor-title { font-size: 18px; font-weight: 800; color: #f5c542; }
+  #score-text { font-size: 13px; color: #bbb; margin-top: 3px; }
+
+  #weapon-card { text-align: right; min-width: 240px; }
+  #w-name { font-size: 18px; font-weight: 800; color: #4ecdc4; }
+  #w-spec { font-size: 12px; color: #aaa; margin-top: 3px; }
+  #ammo-bar-wrap { margin-top: 8px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  #ammo-text { font-size: 18px; font-weight: 800; color: #fff; }
+
+  .bottom-row { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #weapon-slots { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .slot {
+    width: 74px; padding: 6px 4px; text-align: center;
+    background: rgba(18, 16, 24, 0.85); border: 2px solid #332e40;
+    border-radius: 6px; font-size: 11px; color: #888; transition: 0.12s;
+  }
+  .slot.active {
+    border-color: #f5c542; background: rgba(245, 197, 66, 0.18);
+    color: #fff; transform: translateY(-5px); font-weight: 700;
+  }
+  .slot b { display: block; font-size: 13px; color: #f5c542; margin-bottom: 2px; }
+  .controls-hint { font-size: 12px; color: #8c859e; background: rgba(0,0,0,0.5); padding: 4px 12px; border-radius: 12px; }
+
+  #overlay {
+    position: fixed; inset: 0; background: rgba(12, 11, 16, 0.9);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 20; text-align: center; padding: 20px;
+  }
+  #overlay h1 { font-size: 38px; color: #f5c542; margin-bottom: 12px; text-shadow: 0 3px 10px rgba(245,197,66,0.3); }
+  #overlay p { color: #ccc; max-width: 600px; line-height: 1.7; margin-bottom: 24px; font-size: 15px; }
+  #start-btn {
+    padding: 14px 38px; font-size: 18px; font-weight: 800; color: #111;
+    background: #f5c542; border: none; border-radius: 8px; cursor: pointer;
+    box-shadow: 0 4px 15px rgba(245,197,66,0.4); transition: 0.15s;
+  }
+  #start-btn:hover { transform: scale(1.05); background: #ffd866; }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="ui">
+  <div class="top-row">
+    <div class="hud-box">
+      <div id="hearts">♥ ♥ ♥ ♥ ♥ ♥</div>
+      <div id="blanks">공포탄(Q): 🔵 🔵</div>
+    </div>
+    <div class="hud-box" id="floor-info">
+      <div id="floor-title">CHAMBER 1 · WAVE 1</div>
+      <div id="score-text">SCORE: 0 | 처치: 0</div>
+    </div>
+    <div class="hud-box" id="weapon-card">
+      <div id="w-name">[1] 리-엔필드 Mk.III</div>
+      <div id="w-spec">공격력 85 · 탄창 10 · 관통 볼트액션</div>
+      <div id="ammo-bar-wrap">
+        <span id="ammo-text">10 / 10</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-row">
+    <div id="weapon-slots"></div>
+    <div class="controls-hint">
+      [WASD] 이동 &nbsp;|&nbsp; [마우스] 조준/사격 &nbsp;|&nbsp; [우클릭/Space] 닷지롤(무적 구르기) &nbsp;|&nbsp; [Q] 공포탄(탄막 제거) &nbsp;|&nbsp; [1~9] 무기 교체 &nbsp;|&nbsp; [R] 재장전
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <h1>ENTER THE CLASSIC ARSENAL</h1>
+  <p>
+    엔터 더 건전 스타일의 2D 탑뷰 탄막 슈팅 게임입니다.<br>
+    레퍼런스 이미지의 <b>9종 클래식 총기(1~9번)</b>를 상황에 맞게 교체하며 적들의 탄막을 <b>닷지롤(우클릭/Space)</b>로 회피하세요!
+  </p>
+  <button id="start-btn">건전 입장하기</button>
+</div>
+
+<script>
+// 레퍼런스 이미지 기반 9종 무기 데이터 (탑뷰 탄막 액션 특화)
+const WEAPONS = [
+  {
+    id: 1, key: '1', name: '리-엔필드 Mk.III', short: '리-엔필드',
+    desc: '공격력 85 · 탄창 10 · 고속 관통탄',
+    mag: 10, damage: 85, fireRate: 0.55, reloadTime: 1.4,
+    pellets: 1, spread: 0.02, bulletSpeed: 1050, bulletSize: 5, pierce: 2,
+    color: '#ffeaa7', stockColor: '#6d4426', barrelColor: '#7f8fa6', length: 34
+  },
+  {
+    id: 2, key: '2', name: '헨리 1860 라이플', short: '헨리 1860',
+    desc: '공격력 45 · 탄창 15 · 황동 레버 연사',
+    mag: 15, damage: 45, fireRate: 0.32, reloadTime: 1.6,
+    pellets: 1, spread: 0.05, bulletSpeed: 850, bulletSize: 5, pierce: 1,
+    color: '#fbc531', stockColor: '#59341b', barrelColor: '#e1b12c', length: 30
+  },
+  {
+    id: 3, key: '3', name: '루거 10/22 카빈', short: '루거 10/22',
+    desc: '공격력 26 · 탄창 10 · 초고속 반자동',
+    mag: 10, damage: 26, fireRate: 0.13, reloadTime: 1.0,
+    pellets: 1, spread: 0.07, bulletSpeed: 880, bulletSize: 4, pierce: 1,
+    color: '#4cd137', stockColor: '#2f3640', barrelColor: '#718093', length: 25
+  },
+  {
+    id: 4, key: '4', name: '윈체스터 M1873', short: '윈체스터 73',
+    desc: '공격력 52 · 탄창 12 · 균형 잡힌 레버액션',
+    mag: 12, damage: 52, fireRate: 0.36, reloadTime: 1.5,
+    pellets: 1, spread: 0.04, bulletSpeed: 900, bulletSize: 5, pierce: 1,
+    color: '#f5f6fa', stockColor: '#472a16', barrelColor: '#dcdde1', length: 29
+  },
+  {
+    id: 5, key: '5', name: '스프링필드 트랩도어', short: '트랩도어',
+    desc: '공격력 160 · 탄창 1 · 중화기 대구경 관통',
+    mag: 1, damage: 160, fireRate: 0.3, reloadTime: 0.95,
+    pellets: 1, spread: 0.01, bulletSpeed: 1200, bulletSize: 8, pierce: 4,
+    color: '#ff6b6b', stockColor: '#6d4426', barrelColor: '#95a5a6', length: 36
+  },
+  {
+    id: 6, key: '6', name: '더블배럴 코치건', short: '더블배럴',
+    desc: '공격력 24×8 · 탄창 2 · 근접 산탄 넉백',
+    mag: 2, damage: 24, fireRate: 0.22, reloadTime: 1.25,
+    pellets: 8, spread: 0.32, bulletSpeed: 720, bulletSize: 4, pierce: 1,
+    color: '#ff9f43', stockColor: '#5c361c', barrelColor: '#353b48', length: 24
+  },
+  {
+    id: 7, key: '7', name: '말린 M1895', short: '말린 1895',
+    desc: '공격력 95 · 탄창 6 · 강력 저지력 중량탄',
+    mag: 6, damage: 95, fireRate: 0.5, reloadTime: 1.4,
+    pellets: 1, spread: 0.03, bulletSpeed: 960, bulletSize: 7, pierce: 2,
+    color: '#00d2d3', stockColor: '#7d5233', barrelColor: '#b2bec3', length: 30
+  },
+  {
+    id: 8, key: '8', name: '레밍턴 나일론 66', short: '나일론 66',
+    desc: '공격력 24 · 탄창 14 · 경량 속사 라이플',
+    mag: 14, damage: 24, fireRate: 0.11, reloadTime: 1.15,
+    pellets: 1, spread: 0.08, bulletSpeed: 860, bulletSize: 4, pierce: 1,
+    color: '#a29bfe', stockColor: '#3d2c24', barrelColor: '#576574', length: 27
+  },
+  {
+    id: 9, key: '9', name: '스코프 브레이크배럴', short: '저격 라이플',
+    desc: '공격력 140 · 탄창 5 · 레이저 조준 정밀 저격',
+    mag: 5, damage: 140, fireRate: 0.72, reloadTime: 1.7,
+    pellets: 1, spread: 0.0, bulletSpeed: 1400, bulletSize: 6, pierce: 3,
+    color: '#ff4757', stockColor: '#222f3e', barrelColor: '#576574', length: 35, laser: true
+  }
+];
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.addEventListener('resize', () => {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+});
+
+// 사운드 효과 (Web Audio API)
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSfx(type) {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const now = audioCtx.currentTime;
+  if (type === 'shoot') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.11);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+  } else if (type === 'dodge') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(420, now + 0.18);
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.19);
+  } else if (type === 'blank') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(60, now + 0.45);
+    gain.gain.setValueAtTime(0.35, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.46);
+  } else if (type === 'hit') {
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.exponentialRampToValueAtTime(40, now + 0.08);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+  } else if (type === 'reload') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(480, now);
+    osc.frequency.setValueAtTime(720, now + 0.07);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+  }
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(now); osc.stop(now + 0.5);
+}
+
+// 건전 아레나 크기 및 엄폐물(기둥/책상)
+const ROOM_W = 1400;
+const ROOM_H = 1000;
+const OBSTACLES = [
+  { x: 320, y: 260, w: 90, h: 90, type: 'pillar' },
+  { x: 990, y: 260, w: 90, h: 90, type: 'pillar' },
+  { x: 320, y: 650, w: 90, h: 90, type: 'pillar' },
+  { x: 990, y: 650, w: 90, h: 90, type: 'pillar' },
+  { x: 630, y: 460, w: 140, h: 80, type: 'table' }
+];
+
+const state = {
+  running: false,
+  wave: 1,
+  score: 0,
+  kills: 0,
+  shake: 0,
+  mouse: { x: W / 2, y: H / 2, down: false },
+  keys: {},
+  player: {
+    x: 700, y: 780, radius: 16,
+    hp: 6, maxHp: 6,
+    blanks: 2,
+    speed: 280,
+    angle: -Math.PI / 2,
+    weaponIdx: 0,
+    ammo: WEAPONS.map(w => w.mag),
+    fireTimer: 0,
+    reloading: false,
+    reloadTimer: 0,
+    dodgeTimer: 0,
+    dodgeCooldown: 0,
+    dodgeDir: { x: 0, y: 0 },
+    invuln: 0,
+    walkAnim: 0
+  },
+  bullets: [],
+  enemyBullets: [],
+  enemies: [],
+  shells: [],
+  particles: [],
+  blankWave: null
+};
+
+// 하단 무기 슬롯 생성
+const slotsContainer = document.getElementById('weapon-slots');
+WEAPONS.forEach((w, i) => {
+  const el = document.createElement('div');
+  el.className = 'slot' + (i === 0 ? ' active' : '');
+  el.id = 'w-slot-' + i;
+  el.innerHTML = `<b>${w.key}</b>${w.short}`;
+  slotsContainer.appendChild(el);
+});
+
+function updateHUD() {
+  const p = state.player;
+  const w = WEAPONS[p.weaponIdx];
+  document.getElementById('hearts').textContent = '♥ '.repeat(Math.max(0, p.hp)) + '♡ '.repeat(Math.max(0, p.maxHp - p.hp));
+  document.getElementById('blanks').textContent = `공포탄(Q): ${'🔵 '.repeat(p.blanks)}`;
+  document.getElementById('floor-title').textContent = `CHAMBER 1 · WAVE ${state.wave}`;
+  document.getElementById('score-text').textContent = `SCORE: ${state.score} | 처치: ${state.kills}`;
+  document.getElementById('w-name').textContent = `[${w.key}] ${w.name}`;
+  document.getElementById('w-spec').textContent = w.desc;
+  document.getElementById('ammo-text').textContent = p.reloading ? '재장전 중...' : `${p.ammo[p.weaponIdx]} / ${w.mag}`;
+
+  WEAPONS.forEach((_, i) => {
+    document.getElementById('w-slot-' + i).classList.toggle('active', i === p.weaponIdx);
+  });
+}
+
+function selectWeapon(idx) {
+  if (idx < 0 || idx >= WEAPONS.length) return;
+  const p = state.player;
+  if (p.weaponIdx === idx) return;
+  p.weaponIdx = idx;
+  p.reloading = false;
+  p.reloadTimer = 0;
+  playSfx('reload');
+  updateHUD();
+}
+
+function triggerReload() {
+  const p = state.player;
+  const w = WEAPONS[p.weaponIdx];
+  if (p.reloading || p.ammo[p.weaponIdx] === w.mag) return;
+  p.reloading = true;
+  p.reloadTimer = w.reloadTime;
+  playSfx('reload');
+  updateHUD();
+}
+
+function triggerDodge() {
+  const p = state.player;
+  if (p.dodgeTimer > 0 || p.dodgeCooldown > 0) return;
+  let dx = 0, dy = 0;
+  if (state.keys['KeyW']) dy -= 1;
+  if (state.keys['KeyS']) dy += 1;
+  if (state.keys['KeyA']) dx -= 1;
+  if (state.keys['KeyD']) dx += 1;
+
+  if (dx === 0 && dy === 0) {
+    dx = Math.cos(p.angle);
+    dy = Math.sin(p.angle);
+  } else {
+    const len = Math.hypot(dx, dy);
+    dx /= len; dy /= len;
+  }
+  p.dodgeDir = { x: dx, y: dy };
+  p.dodgeTimer = 0.34;
+  p.dodgeCooldown = 0.55;
+  p.invuln = 0.36;
+  playSfx('dodge');
+}
+
+function triggerBlank() {
+  const p = state.player;
+  if (p.blanks <= 0) return;
+  p.blanks--;
+  state.enemyBullets = [];
+  state.blankWave = { x: p.x, y: p.y, radius: 10, alpha: 1.0 };
+  state.shake = 14;
+  // 주변 적 밀쳐내기
+  for (const e of state.enemies) {
+    const dx = e.x - p.x;
+    const dy = e.y - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d < 450) {
+      e.vx += (dx / d) * 550;
+      e.vy += (dy / d) * 550;
+    }
+  }
+  playSfx('blank');
+  updateHUD();
+}
+
+// 건전 스타일 탄환킨(Bullet Kin) 및 산탄킨 스폰
+function spawnWave(waveNum) {
+  const count = 4 + waveNum * 2;
+  for (let i = 0; i < count; i++) {
+    let ex, ey;
+    do {
+      ex = 120 + Math.random() * (ROOM_W - 240);
+      ey = 120 + Math.random() * (ROOM_H - 240);
+    } while (
+      Math.hypot(ex - state.player.x, ey - state.player.y) < 320 ||
+      circleHitsObstacle(ex, ey, 24)
+    );
+
+    const roll = Math.random();
+    let kind = 'bulletkin';
+    if (waveNum >= 2 && roll < 0.32) kind = 'shotgunkin';
+    if (waveNum >= 3 && roll > 0.8) kind = 'magekin';
+
+    state.enemies.push({
+      x: ex, y: ey, vx: 0, vy: 0,
+      kind,
+      radius: kind === 'shotgunkin' ? 20 : 17,
+      hp: kind === 'shotgunkin' ? 130 + waveNum * 15 : kind === 'magekin' ? 110 + waveNum * 12 : 75 + waveNum * 10,
+      maxHp: kind === 'shotgunkin' ? 130 + waveNum * 15 : kind === 'magekin' ? 110 + waveNum * 12 : 75 + waveNum * 10,
+      speed: kind === 'shotgunkin' ? 95 : 130,
+      shootTimer: 1.0 + Math.random() * 1.2,
+      hitFlash: 0
+    });
+  }
+}
+
+function circleHitsObstacle(cx, cy, r) {
+  for (const ob of OBSTACLES) {
+    const closestX = Math.max(ob.x, Math.min(cx, ob.x + ob.w));
+    const closestY = Math.max(ob.y, Math.min(cy, ob.y + ob.h));
+    if (Math.hypot(cx - closestX, cy - closestY) < r) return true;
+  }
+  return false;
+}
+
+function fireWeapon() {
+  const p = state.player;
+  const w = WEAPONS[p.weaponIdx];
+  if (p.reloading || p.fireTimer > 0 || p.dodgeTimer > 0) return;
+  if (p.ammo[p.weaponIdx] <= 0) {
+    triggerReload();
+    return;
+  }
+
+  p.ammo[p.weaponIdx]--;
+  p.fireTimer = w.fireRate;
+  state.shake = Math.min(10, state.shake + (w.damage > 80 ? 7 : 3));
+  playSfx('shoot');
+
+  const muzzleX = p.x + Math.cos(p.angle) * (w.length + 10);
+  const muzzleY = p.y + Math.sin(p.angle) * (w.length + 10);
+
+  // 탄피 배출
+  state.shells.push({
+    x: p.x + Math.cos(p.angle) * 12,
+    y: p.y + Math.sin(p.angle) * 12,
+    vx: Math.cos(p.angle + Math.PI / 2) * (60 + Math.random() * 50),
+    vy: Math.sin(p.angle + Math.PI / 2) * (60 + Math.random() * 50) - 40,
+    angle: Math.random() * Math.PI,
+    life: 2.2
+  });
+
+  for (let i = 0; i < w.pellets; i++) {
+    const spreadAngle = p.angle + (Math.random() - 0.5) * w.spread;
+    state.bullets.push({
+      x: muzzleX, y: muzzleY,
+      vx: Math.cos(spreadAngle) * w.bulletSpeed,
+      vy: Math.sin(spreadAngle) * w.bulletSpeed,
+      damage: w.damage,
+      size: w.bulletSize,
+      color: w.color,
+      pierce: w.pierce,
+      hitIds: new Set(),
+      life: 1.6
+    });
+  }
+
+  if (p.ammo[p.weaponIdx] === 0) triggerReload();
+  updateHUD();
+}
+
+// 입력 처리
+window.addEventListener('keydown', e => {
+  state.keys[e.code] = true;
+  if (e.key >= '1' && e.key <= '9') selectWeapon(parseInt(e.key, 10) - 1);
+  if (e.code === 'KeyR') triggerReload();
+  if (e.code === 'Space') triggerDodge();
+  if (e.code === 'KeyQ') triggerBlank();
+});
+window.addEventListener('keyup', e => state.keys[e.code] = false);
+window.addEventListener('mousemove', e => {
+  state.mouse.x = e.clientX;
+  state.mouse.y = e.clientY;
+});
+window.addEventListener('mousedown', e => {
+  if (!state.running) return;
+  if (e.button === 0) {
+    state.mouse.down = true;
+    fireWeapon();
+  } else if (e.button === 2) {
+    triggerDodge();
+  }
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) state.mouse.down = false;
+});
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+document.getElementById('start-btn').addEventListener('click', () => {
+  document.getElementById('overlay').style.display = 'none';
+  if (!state.running) {
+    resetGame();
+    state.running = true;
+  }
+});
+
+function resetGame() {
+  const p = state.player;
+  p.x = ROOM_W / 2; p.y = ROOM_H - 180;
+  p.hp = 6; p.blanks = 2;
+  p.ammo = WEAPONS.map(w => w.mag);
+  p.reloading = false; p.dodgeTimer = 0; p.invuln = 0;
+  state.wave = 1; state.score = 0; state.kills = 0;
+  state.bullets = []; state.enemyBullets = []; state.enemies = []; state.shells = [];
+  spawnWave(1);
+  updateHUD();
+}
+
+function update(dt) {
+  if (!state.running) return;
+  const p = state.player;
+  const w = WEAPONS[p.weaponIdx];
+
+  if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 35);
+  if (p.fireTimer > 0) p.fireTimer -= dt;
+  if (p.dodgeCooldown > 0) p.dodgeCooldown -= dt;
+  if (p.invuln > 0) p.invuln -= dt;
+
+  // 연사(좌클릭 홀드 시 자동 연사 지원)
+  if (state.mouse.down && p.fireTimer <= 0 && !p.reloading) {
+    fireWeapon();
+  }
+
+  // 재장전
+  if (p.reloading) {
+    p.reloadTimer -= dt;
+    if (p.reloadTimer <= 0) {
+      p.reloading = false;
+      p.ammo[p.weaponIdx] = w.mag;
+      updateHUD();
+    }
+  }
+
+  // 카메라 오프셋 기준 조준 각도 계산
+  const camX = p.x - W / 2;
+  const camY = p.y - H / 2;
+  const worldMouseX = state.mouse.x + camX;
+  const worldMouseY = state.mouse.y + camY;
+  p.angle = Math.atan2(worldMouseY - p.y, worldMouseX - p.x);
+
+  // 플레이어 이동 또는 닷지롤
+  let moveX = 0, moveY = 0;
+  if (p.dodgeTimer > 0) {
+    p.dodgeTimer -= dt;
+    moveX = p.dodgeDir.x * 640 * dt;
+    moveY = p.dodgeDir.y * 640 * dt;
+  } else {
+    let ix = 0, iy = 0;
+    if (state.keys['KeyW']) iy -= 1;
+    if (state.keys['KeyS']) iy += 1;
+    if (state.keys['KeyA']) ix -= 1;
+    if (state.keys['KeyD']) ix += 1;
+    if (ix !== 0 || iy !== 0) {
+      const len = Math.hypot(ix, iy);
+      moveX = (ix / len) * p.speed * dt;
+      moveY = (iy / len) * p.speed * dt;
+      p.walkAnim += dt * 14;
+    } else {
+      p.walkAnim = 0;
+    }
+  }
+
+  const nextX = Math.max(40, Math.min(ROOM_W - 40, p.x + moveX));
+  if (!circleHitsObstacle(nextX, p.y, p.radius)) p.x = nextX;
+  const nextY = Math.max(40, Math.min(ROOM_H - 40, p.y + moveY));
+  if (!circleHitsObstacle(p.x, nextY, p.radius)) p.y = nextY;
+
+  // 플레이어 탄환 업데이트
+  for (let i = state.bullets.length - 1; i >= 0; i--) {
+    const b = state.bullets[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.life -= dt;
+
+    if (b.life <= 0 || b.x < 30 || b.x > ROOM_W - 30 || b.y < 30 || b.y > ROOM_H - 30 || circleHitsObstacle(b.x, b.y, b.size)) {
+      state.bullets.splice(i, 1);
+      continue;
+    }
+
+    for (let j = state.enemies.length - 1; j >= 0; j--) {
+      const e = state.enemies[j];
+      if (b.hitIds.has(e)) continue;
+      if (Math.hypot(b.x - e.x, b.y - e.y) < b.size + e.radius) {
+        e.hp -= b.damage;
+        e.hitFlash = 0.1;
+        // 넉백
+        const bLen = Math.hypot(b.vx, b.vy) || 1;
+        e.vx += (b.vx / bLen) * (b.damage > 80 ? 220 : 90);
+        e.vy += (b.vy / bLen) * (b.damage > 80 ? 220 : 90);
+        b.hitIds.add(e);
+        b.pierce--;
+        playSfx('hit');
+
+        for (let k = 0; k < 5; k++) {
+          state.particles.push({
+            x: b.x, y: b.y,
+            vx: (Math.random() - 0.5) * 220, vy: (Math.random() - 0.5) * 220,
+            color: '#ff6b6b', life: 0.25
+          });
+        }
+
+        if (e.hp <= 0) {
+          state.enemies.splice(j, 1);
+          state.kills++;
+          state.score += 100 * state.wave;
+          updateHUD();
+        }
+        if (b.pierce <= 0) {
+          state.bullets.splice(i, 1);
+          break;
+        }
+      }
+    }
+  }
+
+  // 적 AI 및 탄막 발사
+  for (const e of state.enemies) {
+    if (e.hitFlash > 0) e.hitFlash -= dt;
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const dist = Math.hypot(dx, dy) || 1;
+
+    // 넉백 감쇠 + 추적 이동
+    e.vx *= 0.88; e.vy *= 0.88;
+    const desiredDist = e.kind === 'shotgunkin' ? 180 : 280;
+    let moveDir = dist > desiredDist ? 1 : (dist < desiredDist - 60 ? -0.6 : 0.2);
+    const ex = e.x + ((dx / dist) * e.speed * moveDir + e.vx) * dt;
+    const ey = e.y + ((dy / dist) * e.speed * moveDir + e.vy) * dt;
+
+    if (ex > 45 && ex < ROOM_W - 45 && !circleHitsObstacle(ex, e.y, e.radius)) e.x = ex;
+    if (ey > 45 && ey < ROOM_H - 45 && !circleHitsObstacle(e.x, ey, e.radius)) e.y = ey;
+
+    // 탄막 패턴 발사
+    e.shootTimer -= dt;
+    if (e.shootTimer <= 0) {
+      const aim = Math.atan2(dy, dx);
+      if (e.kind === 'bulletkin') {
+        e.shootTimer = 1.4;
+        state.enemyBullets.push({
+          x: e.x, y: e.y, vx: Math.cos(aim) * 320, vy: Math.sin(aim) * 320, r: 6, color: '#ff4757'
+        });
+      } else if (e.kind === 'shotgunkin') {
+        e.shootTimer = 2.0;
+        for (let s = -2; s <= 2; s++) {
+          const a = aim + s * 0.16;
+          state.enemyBullets.push({
+            x: e.x, y: e.y, vx: Math.cos(a) * 280, vy: Math.sin(a) * 280, r: 6, color: '#ffa502'
+          });
+        }
+      } else if (e.kind === 'magekin') {
+        e.shootTimer = 2.4;
+        for (let k = 0; k < 8; k++) {
+          const a = aim + (k * Math.PI) / 4;
+          state.enemyBullets.push({
+            x: e.x, y: e.y, vx: Math.cos(a) * 230, vy: Math.sin(a) * 230, r: 7, color: '#a55eea'
+          });
+        }
+      }
+    }
+  }
+
+  // 적 탄막 이동 및 피격 판정
+  for (let i = state.enemyBullets.length - 1; i >= 0; i--) {
+    const eb = state.enemyBullets[i];
+    eb.x += eb.vx * dt;
+    eb.y += eb.vy * dt;
+
+    if (eb.x < 30 || eb.x > ROOM_W - 30 || eb.y < 30 || eb.y > ROOM_H - 30 || circleHitsObstacle(eb.x, eb.y, eb.r)) {
+      state.enemyBullets.splice(i, 1);
+      continue;
+    }
+
+    if (p.invuln <= 0 && Math.hypot(eb.x - p.x, eb.y - p.y) < eb.r + p.radius - 3) {
+      state.enemyBullets.splice(i, 1);
+      p.hp--;
+      p.invuln = 1.0;
+      state.shake = 12;
+      updateHUD();
+      if (p.hp <= 0) {
+        state.running = false;
+        document.getElementById('overlay').style.display = 'flex';
+        document.querySelector('#overlay h1').textContent = 'YOU DIED (건전에서 패배)';
+        document.querySelector('#overlay p').innerHTML = `도달 웨이브: <b>WAVE ${state.wave}</b> &nbsp;|&nbsp; 최종 점수: <b>${state.score}</b>점`;
+        document.getElementById('start-btn').textContent = '다시 도전하기';
+        return;
+      }
+    }
+  }
+
+  // 다음 웨이브 전환
+  if (state.enemies.length === 0) {
+    state.wave++;
+    p.blanks = Math.min(3, p.blanks + 1);
+    if (state.wave % 2 === 0 && p.hp < p.maxHp) p.hp++;
+    spawnWave(state.wave);
+    updateHUD();
+  }
+
+  // 탄피 및 파티클 업데이트
+  for (let i = state.shells.length - 1; i >= 0; i--) {
+    const s = state.shells[i];
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.vx *= 0.9; s.vy *= 0.9;
+    s.life -= dt;
+    if (s.life <= 0) state.shells.splice(i, 1);
+  }
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const pt = state.particles[i];
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) state.particles.splice(i, 1);
+  }
+  if (state.blankWave) {
+    state.blankWave.radius += 1600 * dt;
+    state.blankWave.alpha -= 2.2 * dt;
+    if (state.blankWave.alpha <= 0) state.blankWave = null;
+  }
+}
+
+function render() {
+  ctx.fillStyle = '#0f0e13';
+  ctx.fillRect(0, 0, W, H);
+
+  const p = state.player;
+  const w = WEAPONS[p.weaponIdx];
+  const sx = (Math.random() - 0.5) * state.shake;
+  const sy = (Math.random() - 0.5) * state.shake;
+
+  ctx.save();
+  ctx.translate(W / 2 - p.x + sx, H / 2 - p.y + sy);
+
+  // 던전 바닥 타일
+  ctx.fillStyle = '#1e1c26';
+  ctx.fillRect(0, 0, ROOM_W, ROOM_H);
+  ctx.strokeStyle = '#282533';
+  ctx.lineWidth = 2;
+  const tile = 64;
+  for (let x = 0; x <= ROOM_W; x += tile) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, ROOM_H); ctx.stroke();
+  }
+  for (let y = 0; y <= ROOM_H; y += tile) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(ROOM_W, y); ctx.stroke();
+  }
+
+  // 외벽
+  ctx.strokeStyle = '#4b455c';
+  ctx.lineWidth = 24;
+  ctx.strokeRect(12, 12, ROOM_W - 24, ROOM_H - 24);
+
+  // 엄폐물 (기둥 및 탁자)
+  for (const ob of OBSTACLES) {
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(ob.x + 6, ob.y + 8, ob.w, ob.h);
+    ctx.fillStyle = ob.type === 'pillar' ? '#3d384d' : '#6e472b';
+    ctx.fillRect(ob.x, ob.y, ob.w, ob.h);
+    ctx.strokeStyle = '#221f2b';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(ob.x, ob.y, ob.w, ob.h);
+  }
+
+  // 바닥에 떨어진 탄피
+  for (const s of state.shells) {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle);
+    ctx.fillStyle = '#f5c542';
+    ctx.fillRect(-3, -1.5, 6, 3);
+    ctx.restore();
+  }
+
+  // 공포탄 파동
+  if (state.blankWave) {
+    ctx.strokeStyle = `rgba(112, 161, 255, ${state.blankWave.alpha})`;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(state.blankWave.x, state.blankWave.y, state.blankWave.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 9번 저격소총 레이저 조준선
+  if (w.laser && p.dodgeTimer <= 0) {
+    ctx.strokeStyle = 'rgba(255, 71, 87, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x + Math.cos(p.angle) * 900, p.y + Math.sin(p.angle) * 900);
+    ctx.stroke();
+  }
+
+  // 적 (Bullet Kin 스타일) 렌더링
+  for (const e of state.enemies) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    // 그림자
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath(); ctx.ellipse(0, e.radius, e.radius * 0.9, 6, 0, 0, Math.PI * 2); ctx.fill();
+
+    // 탄환 몸체
+    ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : (e.kind === 'shotgunkin' ? '#c0392b' : e.kind === 'magekin' ? '#8e44ad' : '#d4a359');
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#111';
+    ctx.stroke();
+
+    // 탄두(모자)
+    ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : '#b87333';
+    ctx.beginPath();
+    ctx.arc(0, -4, e.radius * 0.72, Math.PI, 0);
+    ctx.fill();
+
+    // 눈
+    ctx.fillStyle = '#111';
+    ctx.fillRect(-6, -2, 4, 5);
+    ctx.fillRect(2, -2, 4, 5);
+
+    // 체력바
+    if (e.hp < e.maxHp) {
+      ctx.fillStyle = '#222';
+      ctx.fillRect(-18, -e.radius - 12, 36, 5);
+      ctx.fillStyle = '#ff4757';
+      ctx.fillRect(-18, -e.radius - 12, 36 * (e.hp / e.maxHp), 5);
+    }
+    ctx.restore();
+  }
+
+  // 플레이어 렌더링
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  if (p.invuln > 0 && Math.floor(p.invuln * 20) % 2 === 0) ctx.globalAlpha = 0.5;
+
+  // 구르기 회전 효과
+  if (p.dodgeTimer > 0) {
+    ctx.rotate((0.34 - p.dodgeTimer) * 18);
+  }
+
+  // 그림자
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath(); ctx.ellipse(0, 15, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
+
+  // 망토/몸통
+  const bob = Math.sin(p.walkAnim) * 2.5;
+  ctx.fillStyle = '#2e86de';
+  ctx.beginPath();
+  ctx.arc(0, bob, p.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#111';
+  ctx.stroke();
+
+  // 얼굴/눈 (마우스 방향)
+  const lookX = Math.cos(p.angle) * 5;
+  const lookY = Math.sin(p.angle) * 5;
+  ctx.fillStyle = '#ffeaa7';
+  ctx.beginPath();
+  ctx.arc(lookX * 0.5, bob + lookY * 0.5 - 2, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.fillRect(lookX - 3, bob + lookY - 4, 3, 4);
+  ctx.fillRect(lookX + 2, bob + lookY - 4, 3, 4);
+
+  // 손에 든 클래식 소총 렌더링 (구르기 중 제외)
+  if (p.dodgeTimer <= 0) {
+    ctx.save();
+    ctx.rotate(p.angle);
+    if (Math.abs(p.angle) > Math.PI / 2) ctx.scale(1, -1);
+
+    // 개머리판
+    ctx.fillStyle = w.stockColor;
+    ctx.fillRect(-6, -3, 14, 7);
+    // 총열
+    ctx.fillStyle = w.barrelColor;
+    ctx.fillRect(6, -2, w.length, 4);
+    if (w.id === 6) ctx.fillRect(6, 1, w.length, 3); // 더블배럴
+    if (w.laser) {
+      ctx.fillStyle = '#111';
+      ctx.fillRect(6, -6, 14, 3); // 스코프
+    }
+    ctx.restore();
+  }
+
+  // 재장전 프로그레스 바 (머리 위)
+  if (p.reloading) {
+    const ratio = 1 - p.reloadTimer / w.reloadTime;
+    ctx.fillStyle = '#222';
+    ctx.fillRect(-20, -28, 40, 5);
+    ctx.fillStyle = '#f5c542';
+    ctx.fillRect(-20, -28, 40 * ratio, 5);
+  }
+  ctx.restore();
+
+  // 플레이어 총알
+  for (const b of state.bullets) {
+    ctx.fillStyle = b.color;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 적 탄막 (건전 스타일 붉은 원형 탄환)
+  for (const eb of state.enemyBullets) {
+    ctx.fillStyle = eb.color;
+    ctx.beginPath();
+    ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(eb.x, eb.y, eb.r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 타격 파티클
+  for (const pt of state.particles) {
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+  }
+
+  ctx.restore();
+}
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

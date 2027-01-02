@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digimon 3D Top-View Battle (Gen 1 & 2)</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <div id="hud-top">
+    <div class="status-card player-card">
+      <div class="card-header">
+        <span id="player-stage" class="badge stage-rookie">성장기</span>
+        <span id="player-attr" class="badge attr-vaccine">백신</span>
+        <strong id="player-name">아구몬</strong>
+      </div>
+      <div class="bar-group">
+        <label>HP</label>
+        <div class="bar-bg"><div id="player-hp-bar" class="bar-fill hp-fill"></div></div>
+        <span id="player-hp-text">140 / 140</span>
+      </div>
+      <div class="bar-group">
+        <label>EVO</label>
+        <div class="bar-bg"><div id="player-evo-bar" class="bar-fill evo-fill"></div></div>
+        <span id="player-evo-text">0%</span>
+      </div>
+    </div>
+
+    <div class="wave-info">
+      <div class="wave-title">DIGITAL ARENA</div>
+      <div id="wave-text">WAVE 1</div>
+      <div id="score-text">SCORE: 0</div>
+    </div>
+
+    <div class="status-card target-card" id="target-card">
+      <div class="card-header">
+        <span id="target-stage" class="badge">성숙기</span>
+        <span id="target-attr" class="badge">바이러스</span>
+        <strong id="target-name">타겟 탐색 중...</strong>
+      </div>
+      <div class="bar-group">
+        <label>HP</label>
+        <div class="bar-bg"><div id="target-hp-bar" class="bar-fill enemy-hp-fill"></div></div>
+        <span id="target-hp-text">- / -</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud-bottom">
+    <div class="controls-guide">
+      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동</span>
+      <span><kbd>1</kbd> 자동 기본공격</span>
+      <span><kbd>2</kbd> 필살기</span>
+      <span><kbd>SPACE</kbd> 진화 / 폼체인지</span>
+    </div>
+    <div class="action-buttons">
+      <button id="btn-skill1" class="action-btn">
+        <span class="key-hint">[1] 자동 발사</span>
+        <span id="skill1-name">꼬마불꽃</span>
+      </button>
+      <button id="btn-skill2" class="action-btn special">
+        <span class="key-hint">[2]</span>
+        <span id="skill2-name">메가 플레임</span>
+        <div id="skill2-cd" class="cd-overlay"></div>
+      </button>
+      <button id="btn-evolve" class="action-btn evolve disabled">
+        <span class="key-hint">[SPACE]</span>
+        <span id="evolve-name">진화 게이지 (0%)</span>
+      </button>
+    </div>
+    <div class="starter-select">
+      <span>파트너 교체:</span>
+      <button class="starter-btn active" data-id="agumon">아구몬 (1세대)</button>
+      <button class="starter-btn" data-id="gabumon">파피몬 (1세대)</button>
+      <button class="starter-btn" data-id="veemon">브이몬 (2세대)</button>
+      <button class="starter-btn" data-id="wormmon">추추몬 (2세대)</button>
+    </div>
+  </div>
+
+  <div id="overlay-banner" class="hidden"></div>
+
+  <script src="digimonData.js"></script>
+  <script src="battleEngine.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

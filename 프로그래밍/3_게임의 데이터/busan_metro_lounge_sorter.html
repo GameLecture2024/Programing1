@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>부산 도시철도 대합실 스마트 분류 & 노선도 관제 시뮬레이션</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #0b1120;
+    color: #f8fafc;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 14px;
+  }
+  header {
+    width: 100%;
+    max-width: 1180px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #1e293b;
+    padding: 12px 20px;
+    border-radius: 12px;
+    border: 1px solid #334155;
+    margin-bottom: 12px;
+  }
+  .title-area h1 { font-size: 1.25rem; color: #38bdf8; }
+  .title-area p { font-size: 0.8rem; color: #94a3b8; margin-top: 2px; }
+  .hud {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.9rem;
+    font-weight: bold;
+  }
+  .hud-item {
+    background: #0f172a;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+  }
+  .hud-item span { color: #fbbf24; }
+  .map-btn {
+    background: #0ea5e9;
+    color: #fff;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 0.88rem;
+    transition: background 0.2s;
+  }
+  .map-btn:hover { background: #0284c7; }
+
+  #game-wrapper {
+    position: relative;
+    width: 1180px;
+    height: 660px;
+    background: #1e293b;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid #334155;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+  }
+  canvas { display: block; }
+
+  /* 모달 공통 */
+  .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(11, 17, 32, 0.92);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 24px;
+    z-index: 20;
+  }
+  .modal-backdrop.hidden { display: none; }
+  .modal-backdrop h2 { font-size: 1.7rem; color: #38bdf8; margin-bottom: 10px; }
+  .modal-backdrop p { max-width: 720px; color: #cbd5e1; line-height: 1.55; margin-bottom: 14px; font-size: 0.93rem; }
+
+  .rule-box {
+    background: #1e293b;
+    border: 1px solid #475569;
+    border-radius: 10px;
+    padding: 14px 22px;
+    margin-bottom: 18px;
+    text-align: left;
+    font-size: 0.88rem;
+    line-height: 1.65;
+  }
+  .rule-box strong { color: #fbbf24; }
+
+  .btn {
+    background: #0284c7;
+    color: white;
+    border: none;
+    padding: 11px 28px;
+    font-size: 1.02rem;
+    font-weight: bold;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .btn:hover { background: #0369a1; }
+
+  /* 노선도 모달 내부 */
+  .map-card {
+    background: #0f172a;
+    border: 2px solid #38bdf8;
+    border-radius: 14px;
+    padding: 16px;
+    width: 1040px;
+    max-width: 96%;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+  }
+  .map-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .map-header h3 { color: #38bdf8; font-size: 1.15rem; }
+  .close-btn {
+    background: #ef4444;
+    color: white;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  .controls-bar {
+    width: 1180px;
+    margin-top: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #1e293b;
+    padding: 10px 18px;
+    border-radius: 10px;
+    border: 1px solid #334155;
+    font-size: 0.84rem;
+    color: #cbd5e1;
+  }
+  .line-legend { display: flex; gap: 12px; }
+  .badge { padding: 3px 8px; border-radius: 4px; font-weight: bold; color: #fff; font-size: 0.78rem; }
+  .l1 { background: #F06A00; }
+  .l2 { background: #10B981; }
+  .l3 { background: #B45309; }
+  .l4 { background: #3B82F6; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-area">
+    <h1>🚇 부산 도시철도 공항형 대합실 승객 분류 & 노선도 관제</h1>
+    <p>대합실 좌석 승객 호선별 배치 → 정원(4명) 달성 시 열차 일괄 출발 시스템</p>
+  </div>
+  <div class="hud">
+    <button class="map-btn" id="open-map-btn">🗺️ 부산 도시철도 노선도 보기 [M]</button>
+    <div class="hud-item">점수: <span id="score-text">0</span></div>
+    <div class="hud-item">일괄 탑승: <span id="batch-text">0</span>회</div>
+    <div class="hud-item">정확도: <span id="acc-text">100%</span></div>
+    <div class="hud-item">남은 시간: <span id="time-text">120</span>초</div>
+  </div>
+</header>
+
+<div id="game-wrapper">
+  <canvas id="gameCanvas" width="1180" height="660"></canvas>
+
+  <!-- 시작 / 종료 오버레이 -->
+  <div id="overlay" class="modal-backdrop">
+    <h2 id="ov-title">부산 도시철도 대합실 스마트 게이트 관제</h2>
+    <p id="ov-desc">
+      공항 탑승 대합실처럼 좌석에 모여 앉아 대기하는 승객들의 <b>탑승역·시각·차량번호(호차)</b>를 확인하고,<br>
+      각 호선별 탑승 대기 구역(4인 정원)에 배치하여 한 번에 열차로 출발시키세요!
+    </p>
+    <div class="rule-box">
+      <div><strong>1. 공항형 대합실 좌석 대기:</strong> 승객이 입장하면 중앙 대합실 벤치(최대 12좌석)에 순서대로 착석합니다.</div>
+      <div><strong>2. 노선도 확인 [M]:</strong> 상단 <b>[부산 도시철도 노선도 보기]</b>를 열어 역명만 적힌 승객이 몇 호선(또는 환승역)인지 확인하세요.</div>
+      <div><strong>3. 좌석 승객 분류 (클릭/드래그 또는 키보드 1~4):</strong> 좌석의 승객을 선택해 하단 <b>1~4호선 대기 좌석</b>에 배치합니다.</div>
+      <div><strong>4. 일괄 출발 (4명 모이면 자동/수동 출발):</strong> 각 호선 대기석에 <b>4명</b>이 모이면 전동차가 도착해 한 번에 탑승·출발하며 대량 보너스를 얻습니다!</div>
+    </div>
+    <button class="btn" id="start-btn">대합실 관제 시작하기</button>
+  </div>
+
+  <!-- 부산 도시철도 노선도 모달 (고해상도 벡터 노선도) -->
+  <div id="map-modal" class="modal-backdrop hidden">
+    <div class="map-card">
+      <div class="map-header">
+        <h3>🗺️ 부산 도시철도 1~4호선 핵심 노선도 및 편성 안내 (게임 일시정지됨)</h3>
+        <button class="close-btn" id="close-map-btn">닫기 [M / ESC]</button>
+      </div>
+      <svg viewBox="0 0 980 480" width="100%" height="460" style="background:#0b1120; border-radius:10px; border:1px solid #334155;">
+        <!-- 격자 배경 -->
+        <defs>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect width="980" height="480" fill="url(#grid)" />
+
+        <!-- 1호선 (주황: 다대포해수욕장 - 남포 - 부산역 - 서면 - 연산 - 동래 - 노포) -->
+        <path d="M 90 420 L 220 420 L 310 360 L 420 270 L 420 150 L 420 55" fill="none" stroke="#F06A00" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- 2호선 (초록: 양산 - 덕천 - 서면 - 수영 - 센텀시티 - 해운대 - 장산) -->
+        <path d="M 220 65 L 220 150 L 310 270 L 420 270 L 660 270 L 770 270 L 860 270 L 920 270" fill="none" stroke="#10B981" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- 3호선 (갈색: 대저 - 덕천 - 미남 - 연산 - 수영) -->
+        <path d="M 100 150 L 220 150 L 340 150 L 420 150 L 660 150 L 660 270" fill="none" stroke="#B45309" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- 4호선 (파랑: 미남 - 동래 - 안평) -->
+        <path d="M 340 150 L 340 95 L 420 95 L 620 95" fill="none" stroke="#3B82F6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+
+        <!-- 일반역 마커 및 라벨 -->
+        <!-- 1호선 일반역 -->
+        <circle cx="90" cy="420" r="7" fill="#fff" stroke="#F06A00" stroke-width="4"/>
+        <text x="90" y="445" fill="#fdba74" font-size="13" font-weight="bold" text-anchor="middle">다대포해수욕장</text>
+
+        <circle cx="170" cy="420" r="6" fill="#fff" stroke="#F06A00" stroke-width="3"/>
+        <text x="170" y="405" fill="#e2e8f0" font-size="12" text-anchor="middle">자갈치</text>
+
+        <circle cx="220" cy="420" r="6" fill="#fff" stroke="#F06A00" stroke-width="3"/>
+        <text x="235" y="442" fill="#e2e8f0" font-size="12" text-anchor="middle">남포</text>
+
+        <circle cx="310" cy="360" r="7" fill="#fff" stroke="#F06A00" stroke-width="4"/>
+        <text x="325" y="375" fill="#fdba74" font-size="13" font-weight="bold">부산역(KTX)</text>
+
+        <circle cx="420" cy="55" r="7" fill="#fff" stroke="#F06A00" stroke-width="4"/>
+        <text x="435" y="60" fill="#fdba74" font-size="13" font-weight="bold">노포(1호선 종점)</text>
+
+        <!-- 2호선 일반역 -->
+        <circle cx="220" cy="65" r="7" fill="#fff" stroke="#10B981" stroke-width="4"/>
+        <text x="205" y="68" fill="#6ee7b7" font-size="13" font-weight="bold" text-anchor="end">양산</text>
+
+        <circle cx="770" cy="270" r="7" fill="#fff" stroke="#10B981" stroke-width="4"/>
+        <text x="770" y="295" fill="#6ee7b7" font-size="13" font-weight="bold" text-anchor="middle">센텀시티</text>
+
+        <circle cx="850" cy="270" r="7" fill="#fff" stroke="#10B981" stroke-width="4"/>
+        <text x="850" y="252" fill="#6ee7b7" font-size="13" font-weight="bold" text-anchor="middle">해운대</text>
+
+        <circle cx="920" cy="270" r="7" fill="#fff" stroke="#10B981" stroke-width="4"/>
+        <text x="920" y="295" fill="#6ee7b7" font-size="13" font-weight="bold" text-anchor="middle">장산</text>
+
+        <!-- 3호선 일반역 -->
+        <circle cx="100" cy="150" r="7" fill="#fff" stroke="#B45309" stroke-width="4"/>
+        <text x="100" y="133" fill="#fcd34d" font-size="13" font-weight="bold" text-anchor="middle">대저</text>
+
+        <!-- 4호선 일반역 -->
+        <circle cx="620" cy="95" r="7" fill="#fff" stroke="#3B82F6" stroke-width="4"/>
+        <text x="635" y="100" fill="#93c5fd" font-size="13" font-weight="bold">안평(4호선 종점)</text>
+
+        <!-- 환승역 강조 (이중 원) -->
+        <!-- 서면 (1·2호선) -->
+        <circle cx="420" cy="270" r="11" fill="#0f172a" stroke="#fbbf24" stroke-width="4"/>
+        <circle cx="420" cy="270" r="5" fill="#fff"/>
+        <text x="438" y="255" fill="#fbbf24" font-size="14" font-weight="bold">서면 (1·2호선)</text>
+
+        <!-- 연산 (1·3호선) -->
+        <circle cx="420" cy="150" r="11" fill="#0f172a" stroke="#fbbf24" stroke-width="4"/>
+        <circle cx="420" cy="150" r="5" fill="#fff"/>
+        <text x="438" y="142" fill="#fbbf24" font-size="14" font-weight="bold">연산 (1·3호선)</text>
+
+        <!-- 동래 (1·4호선) -->
+        <circle cx="420" cy="95" r="11" fill="#0f172a" stroke="#fbbf24" stroke-width="4"/>
+        <circle cx="420" cy="95" r="5" fill="#fff"/>
+        <text x="438" y="88" fill="#fbbf24" font-size="14" font-weight="bold">동래 (1·4호선)</text>
+
+        <!-- 덕천 (2·3호선) -->
+        <circle cx="220" cy="150" r="11" fill="#0f172a" stroke="#fbbf24" stroke-width="4"/>
+        <circle cx="220" cy="150" r="5" fill="#fff"/>
+        <text x="205" y="140" fill="#fbbf24" font-size="14" font-weight="bold" text-anchor="end">덕천 (2·3호선)</text>
+
+        <!-- 미남 (3·4호선) -->
+        <circle cx="340" cy="150" r="11" fill="#0f172a" stroke="#fbbf24" stroke-width="4"/>
+        <circle cx="340" cy="150" r="5" fill="#fff"/>
+        <text x="340" y="175" fill="#fbbf24" font-size="14" font-weight="bold" text-anchor="middle">미남 (3·4호선)</text>
+
+        <!-- 수영 (2·3호선) -->
+        <circle cx="660" cy="270" r="11" fill="#0f172a" stroke="#fbbf24" stroke-width="4"/>
+        <circle cx="660" cy="270" r="5" fill="#fff"/>
+        <text x="660" y="295" fill="#fbbf24" font-size="14" font-weight="bold" text-anchor="middle">수영 (2·3호선)</text>
+
+        <!-- 우측 하단 범례 박스 -->
+        <rect x="640" y="345" width="315" height="115" rx="8" fill="#1e293b" stroke="#475569"/>
+        <text x="655" y="368" fill="#38bdf8" font-size="13" font-weight="bold">📋 호선별 차량번호 & 편성(호차) 규칙</text>
+        <text x="655" y="390" fill="#F06A00" font-size="12" font-weight="bold">● 1호선: 1000번대 차량 · 8칸 편성 (1~8호차)</text>
+        <text x="655" y="409" fill="#10B981" font-size="12" font-weight="bold">● 2호선: 2000번대 차량 · 6칸 편성 (1~6호차)</text>
+        <text x="655" y="428" fill="#d97706" font-size="12" font-weight="bold">● 3호선: 3000번대 차량 · 4칸 편성 (1~4호차)</text>
+        <text x="655" y="447" fill="#3B82F6" font-size="12" font-weight="bold">● 4호선: 4000번대 차량 · 6칸 편성 (1~6호차)</text>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<div class="controls-bar">
+  <div class="line-legend">
+    <span class="badge l1">1호선 (주황 · 8칸 · 1000번대)</span>
+    <span class="badge l2">2호선 (초록 · 6칸 · 2000번대)</span>
+    <span class="badge l3">3호선 (갈색 · 4칸 · 3000번대)</span>
+    <span class="badge l4">4호선 (파랑 · 6칸 · 4000번대)</span>
+  </div>
+  <div>조작: 좌석 승객 클릭/드래그 → 호선 대기석 배치 (또는 선택 후 [1][2][3][4]키) · 노선도 [M]</div>
+</div>
+
+<script>
+const BUSAN_STATION_DATA = [
+  { station: "서면역", line: 1, peakHour: "18:00~19:00", cars: 8, isTransfer: true },
+  { station: "서면역", line: 2, peakHour: "18:00~19:00", cars: 6, isTransfer: true },
+  { station: "부산역", line: 1, peakHour: "17:00~18:00", cars: 8, isTransfer: false },
+  { station: "남포역", line: 1, peakHour: "15:00~16:00", cars: 8, isTransfer: false },
+  { station: "자갈치역", line: 1, peakHour: "14:00~15:00", cars: 8, isTransfer: false },
+  { station: "동래역", line: 1, peakHour: "08:00~09:00", cars: 8, isTransfer: true },
+  { station: "동래역", line: 4, peakHour: "08:00~09:00", cars: 6, isTransfer: true },
+  { station: "연산역", line: 1, peakHour: "08:00~09:00", cars: 8, isTransfer: true },
+  { station: "연산역", line: 3, peakHour: "08:00~09:00", cars: 4, isTransfer: true },
+  { station: "다대포해수욕장역", line: 1, peakHour: "15:00~16:00", cars: 8, isTransfer: false },
+  { station: "노포역", line: 1, peakHour: "07:00~08:00", cars: 8, isTransfer: false },
+  { station: "센텀시티역", line: 2, peakHour: "18:00~19:00", cars: 6, isTransfer: false },
+  { station: "해운대역", line: 2, peakHour: "16:00~17:00", cars: 6, isTransfer: false },
+  { station: "장산역", line: 2, peakHour: "08:00~09:00", cars: 6, isTransfer: false },
+  { station: "양산역", line: 2, peakHour: "07:00~08:00", cars: 6, isTransfer: false },
+  { station: "수영역", line: 2, peakHour: "08:00~09:00", cars: 6, isTransfer: true },
+  { station: "수영역", line: 3, peakHour: "08:00~09:00", cars: 4, isTransfer: true },
+  { station: "덕천역", line: 2, peakHour: "18:00~19:00", cars: 6, isTransfer: true },
+  { station: "덕천역", line: 3, peakHour: "18:00~19:00", cars: 4, isTransfer: true },
+  { station: "대저역", line: 3, peakHour: "07:00~08:00", cars: 4, isTransfer: false },
+  { station: "미남역", line: 3, peakHour: "08:00~09:00", cars: 4, isTransfer: true },
+  { station: "미남역", line: 4, peakHour: "08:00~09:00", cars: 6, isTransfer: true },
+  { station: "안평역", line: 4, peakHour: "07:00~08:00", cars: 6, isTransfer: false }
+];
+
+const LINE_CONFIG = {
+  1: { name: "1호선", color: "#F06A00", dark: "#7C2D12", route: "다대포해수욕장 ↔ 노포", cars: 8 },
+  2: { name: "2호선", color: "#10B981", dark: "#064E3B", route: "장산 ↔ 양산", cars: 6 },
+  3: { name: "3호선", color: "#B45309", dark: "#78350F", route: "수영 ↔ 대저", cars: 4 },
+  4: { name: "4호선", color: "#3B82F6", dark: "#1E3A8A", route: "미남 ↔ 안평", cars: 6 }
+};
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let gameState = "IDLE"; // IDLE, PLAYING, PAUSED, GAMEOVER
+let score = 0;
+let batchDepartures = 0;
+let totalAssigned = 0;
+let correctAssigned = 0;
+let timeLeft = 120;
+let spawnTimer = 0;
+let lastTimestamp = 0;
+
+// 공항형 중앙 대합실 좌석 12개 (2행 6열 벤치)
+const loungeSeats = [];
+for (let r = 0; r < 2; r++) {
+  for (let c = 0; c < 6; c++) {
+    loungeSeats.push({
+      id: r * 6 + c,
+      x: 115 + c * 185,
+      y: 155 + r * 145,
+      occupant: null
+    });
+  }
+}
+
+// 하단 4개 호선별 탑승 게이트 대기 구역 (각 호선당 4좌석 -> 4명 모이면 일괄 출발)
+const boardingZones = [
+  { line: 1, x: 30,  y: 445, w: 265, h: 195, capacity: 4, queue: [], trainAnim: 0 },
+  { line: 2, x: 315, y: 445, w: 265, h: 195, capacity: 4, queue: [], trainAnim: 0 },
+  { line: 3, x: 600, y: 445, w: 265, h: 195, capacity: 4, queue: [], trainAnim: 0 },
+  { line: 4, x: 885, y: 445, w: 265, h: 195, capacity: 4, queue: [], trainAnim: 0 }
+];
+
+let selectedPassenger = null;
+let isDragging = false;
+let dragPos = { x: 0, y: 0 };
+let floatingTexts = [];
+let particles = [];
+let lineStats = { 1: 0, 2: 0, 3: 0, 4: 0 };
+
+function createPassengerForSeat(seat) {
+  const sample = BUSAN_STATION_DATA[Math.floor(Math.random() * BUSAN_STATION_DATA.length)];
+  const carNo = Math.floor(Math.random() * sample.cars) + 1;
+  const formationNum = String(Math.floor(Math.random() * 40) + 1).padStart(2, "0");
+  const vehicleCode = `${sample.line}${carNo - 1}${formationNum}호`;
+
+  const baseHour = parseInt(sample.peakHour.slice(0, 2), 10);
+  const minute = String(Math.floor(Math.random() * 60)).padStart(2, "0");
+  const exactTime = `${String(baseHour).padStart(2, "0")}:${minute}`;
+
+  // 난이도 요소: 일부 승객은 목표 호선을 직접 말하지 않고 '역명 + 차량번호/호차'만 표시하여 노선도로 유추하게 함
+  const hideLineHint = !sample.isTransfer && Math.random() < 0.55;
+
+  return {
+    id: Math.random().toString(36).slice(2),
+    seatId: seat.id,
+    station: sample.station,
+    line: sample.line,
+    exactTime: exactTime,
+    carNo: carNo,
+    totalCars: sample.cars,
+    vehicleCode: vehicleCode,
+    isTransfer: sample.isTransfer,
+    hideLineHint: hideLineHint,
+    x: seat.x,
+    y: seat.y,
+    shirtColor: ["#e2e8f0", "#fde68a", "#bae6fd", "#ddd6fe", "#fecdd3"][Math.floor(Math.random() * 5)]
+  };
+}
+
+function addFloatingText(x, y, text, color) {
+  floatingTexts.push({ x, y, text, color, life: 1.3 });
+}
+
+function addParticles(x, y, color) {
+  for (let i = 0; i < 18; i++) {
+    const angle = (Math.PI * 2 * i) / 18;
+    const speed = 70 + Math.random() * 100;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color,
+      life: 0.75
+    });
+  }
+}
+
+function assignPassengerToLine(p, targetLine) {
+  const zone = boardingZones.find(z => z.line === targetLine);
+  if (!zone) return;
+
+  // 원래 앉아있던 대합실 좌석 비우기
+  const seat = loungeSeats.find(s => s.id === p.seatId);
+  if (seat && seat.occupant && seat.occupant.id === p.id) {
+    seat.occupant = null;
+  }
+
+  totalAssigned++;
+  const isCorrect = (p.line === targetLine);
+  if (isCorrect) {
+    correctAssigned++;
+    score += 50;
+    addFloatingText(zone.x + zone.w / 2, zone.y - 10, `+50점 (${targetLine}호선 대기석 착석)`, "#4ade80");
+  } else {
+    score = Math.max(0, score - 40);
+    addFloatingText(zone.x + zone.w / 2, zone.y - 10, `-40점 (오배치: 원래 ${p.line}호선 승객!)`, "#f87171");
+  }
+
+  zone.queue.push({ ...p, isCorrect });
+
+  if (selectedPassenger && selectedPassenger.id === p.id) {
+    selectedPassenger = null;
+  }
+
+  // 정원(4명)이 차면 한 번에 해당 호선 열차로 일괄 출발!
+  if (zone.queue.length >= zone.capacity) {
+    dispatchBatchTrain(zone);
+  }
+
+  updateHUD();
+}
+
+function dispatchBatchTrain(zone) {
+  const correctCount = zone.queue.filter(item => item.isCorrect).length;
+  const bonus = correctCount === 4 ? 300 : correctCount * 60;
+  score += bonus;
+  batchDepartures++;
+  lineStats[zone.line] += zone.queue.length;
+  zone.trainAnim = 1.0;
+
+  const msg = correctCount === 4
+    ? `🚆 ${zone.line}호선 전원 일치 일괄 출발! 보너스 +${bonus}점!`
+    : `🚆 ${zone.line}호선 4명 일괄 출발 (${correctCount}/4 일치) +${bonus}점`;
+
+  addFloatingText(zone.x + zone.w / 2, zone.y + 40, msg, "#fbbf24");
+  addParticles(zone.x + zone.w / 2, zone.y + 90, LINE_CONFIG[zone.line].color);
+
+  zone.queue = [];
+  updateHUD();
+}
+
+function updateHUD() {
+  document.getElementById("score-text").textContent = score;
+  document.getElementById("batch-text").textContent = batchDepartures;
+  const acc = totalAssigned === 0 ? 100 : Math.round((correctAssigned / totalAssigned) * 100);
+  document.getElementById("acc-text").textContent = `${acc}%`;
+  document.getElementById("time-text").textContent = Math.ceil(timeLeft);
+}
+
+function startGame() {
+  score = 0;
+  batchDepartures = 0;
+  totalAssigned = 0;
+  correctAssigned = 0;
+  timeLeft = 120;
+  floatingTexts = [];
+  particles = [];
+  selectedPassenger = null;
+  lineStats = { 1: 0, 2: 0, 3: 0, 4: 0 };
+
+  loungeSeats.forEach(s => s.occupant = null);
+  boardingZones.forEach(z => { z.queue = []; z.trainAnim = 0; });
+
+  // 초기 대합실 좌석 6명 착석
+  for (let i = 0; i < 6; i++) {
+    loungeSeats[i].occupant = createPassengerForSeat(loungeSeats[i]);
+  }
+
+  gameState = "PLAYING";
+  document.getElementById("overlay").classList.add("hidden");
+  document.getElementById("map-modal").classList.add("hidden");
+  updateHUD();
+  lastTimestamp = performance.now();
+  requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  gameState = "GAMEOVER";
+  const acc = totalAssigned === 0 ? 0 : Math.round((correctAssigned / totalAssigned) * 100);
+  document.getElementById("ov-title").textContent = "대합실 관제 근무 종료!";
+  document.getElementById("ov-desc").innerHTML = `
+    최종 점수: <strong style="color:#fbbf24;font-size:1.35rem;">${score}점</strong> &nbsp;|&nbsp;
+    열차 일괄 출발: <strong>${batchDepartures}회</strong> &nbsp;|&nbsp;
+    분류 정확도: <strong style="color:#4ade80;">${acc}%</strong><br><br>
+    [호선별 일괄 수송 인원] 1호선: ${lineStats[1]}명 · 2호선: ${lineStats[2]}명 · 3호선: ${lineStats[3]}명 · 4호선: ${lineStats[4]}명
+  `;
+  document.getElementById("start-btn").textContent = "다시 관제하기";
+  document.getElementById("overlay").classList.remove("hidden");
+}
+
+function toggleMapModal() {
+  const modal = document.getElementById("map-modal");
+  if (gameState === "PLAYING") {
+    gameState = "PAUSED";
+    modal.classList.remove("hidden");
+  } else if (gameState === "PAUSED") {
+    gameState = "PLAYING";
+    modal.classList.add("hidden");
+    lastTimestamp = performance.now();
+    requestAnimationFrame(gameLoop);
+  } else if (gameState === "IDLE" || gameState === "GAMEOVER") {
+    modal.classList.toggle("hidden");
+  }
+}
+
+function update(dt) {
+  if (gameState !== "PLAYING") return;
+
+  timeLeft -= dt;
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    updateHUD();
+    endGame();
+    return;
+  }
+
+  // 대합실 빈 좌석에 승객이 순서대로 들어와 착석
+  spawnTimer += dt;
+  const occupiedCount = loungeSeats.filter(s => s.occupant !== null).length;
+  const interval = occupiedCount < 4 ? 0.9 : 1.7;
+
+  if (spawnTimer >= interval) {
+    const emptySeat = loungeSeats.find(s => s.occupant === null);
+    if (emptySeat) {
+      emptySeat.occupant = createPassengerForSeat(emptySeat);
+    }
+    spawnTimer = 0;
+  }
+
+  boardingZones.forEach(z => {
+    if (z.trainAnim > 0) z.trainAnim = Math.max(0, z.trainAnim - dt * 1.4);
+  });
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.y -= 26 * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) floatingTexts.splice(i, 1);
+  }
+
+  updateHUD();
+}
+
+function drawBackground() {
+  ctx.fillStyle = "#0b1120";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 상단 공항형 대합실 전광판
+  ctx.fillStyle = "#1e293b";
+  ctx.fillRect(24, 12, canvas.width - 48, 48);
+  ctx.strokeStyle = "#334155";
+  ctx.strokeRect(24, 12, canvas.width - 48, 48);
+
+  const waitingTotal = loungeSeats.filter(s => s.occupant !== null).length;
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "bold 15px 'Malgun Gothic', sans-serif";
+  ctx.fillText(`🏢 부산역·서면 통합 공항형 환승 대합실 (현재 좌석 대기: ${waitingTotal} / 12석)`, 42, 41);
+
+  ctx.fillStyle = "#fbbf24";
+  ctx.font = "bold 13px 'Malgun Gothic', sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText("💡 호선이 숨겨진 승객은 [노선도 보기(M)] 또는 차량번호(1000~4000번대)로 판별!", canvas.width - 42, 41);
+  ctx.textAlign = "left";
+
+  // 중앙 대합실 좌석 구역 배경
+  ctx.fillStyle = "#131c31";
+  ctx.beginPath();
+  ctx.roundRect(24, 70, canvas.width - 48, 355, 12);
+  ctx.fill();
+  ctx.strokeStyle = "#26354d";
+  ctx.stroke();
+
+  // 대합실 좌석(벤치) 그리기
+  loungeSeats.forEach((seat, idx) => {
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.roundRect(seat.x - 78, seat.y - 68, 156, 118, 10);
+    ctx.fill();
+    ctx.strokeStyle = seat.occupant ? "#475569" : "#273549";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 벤치 의자 등받이 그래픽
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(seat.x - 32, seat.y + 18, 64, 10);
+    ctx.fillStyle = "#64748b";
+    ctx.font = "11px 'Malgun Gothic', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`대합실 좌석 #${idx + 1}`, seat.x, seat.y + 42);
+    ctx.textAlign = "left";
+  });
+
+  // 하단 4개 호선별 게이트 대기 구역 (4좌석)
+  boardingZones.forEach(z => {
+    const cfg = LINE_CONFIG[z.line];
+    ctx.fillStyle = cfg.dark;
+    ctx.beginPath();
+    ctx.roundRect(z.x, z.y, z.w, z.h, 12);
+    ctx.fill();
+
+    ctx.strokeStyle = z.trainAnim > 0 ? "#fbbf24" : cfg.color;
+    ctx.lineWidth = z.trainAnim > 0 ? 4 : 2.5;
+    ctx.stroke();
+
+    // 상단 헤더 바
+    ctx.fillStyle = cfg.color;
+    ctx.beginPath();
+    ctx.roundRect(z.x, z.y, z.w, 34, [12, 12, 0, 0]);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 15px 'Malgun Gothic', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`[${z.line}] ${cfg.name} 탑승 대기 (${z.queue.length}/4명)`, z.x + z.w / 2, z.y + 22);
+
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "11.5px 'Malgun Gothic', sans-serif";
+    ctx.fillText(`${cfg.route} · ${cfg.cars}칸 편성`, z.x + z.w / 2, z.y + 52);
+
+    // 4개 대기 좌석 슬롯 렌더링
+    for (let i = 0; i < 4; i++) {
+      const slotX = z.x + 38 + i * 62;
+      const slotY = z.y + 105;
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+      ctx.beginPath();
+      ctx.roundRect(slotX - 24, slotY - 32, 48, 68, 8);
+      ctx.fill();
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const seated = z.queue[i];
+      if (seated) {
+        // 대기석에 앉은 미니 승객 아이콘
+        ctx.fillStyle = seated.shirtColor;
+        ctx.beginPath();
+        ctx.arc(slotX, slotY + 4, 13, Math.PI, 0);
+        ctx.fill();
+
+        ctx.fillStyle = "#fed7aa";
+        ctx.beginPath();
+        ctx.arc(slotX, slotY - 8, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = seated.isCorrect ? "#4ade80" : "#f87171";
+        ctx.font = "bold 10px 'Malgun Gothic', sans-serif";
+        ctx.fillText(seated.station.replace("역", ""), slotX, slotY + 26);
+      } else {
+        ctx.fillStyle = "#64748b";
+        ctx.font = "11px 'Malgun Gothic', sans-serif";
+        ctx.fillText("빈좌석", slotX, slotY + 4);
+      }
+    }
+
+    // 하단 누적 수송 실적 & 일괄 출발 안내
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "bold 12px 'Malgun Gothic', sans-serif";
+    ctx.fillText(
+      z.trainAnim > 0 ? "🚆 전동차 4인 일괄 출발 완료!" : `4명 모이면 일괄 출발 (누적: ${lineStats[z.line]}명)`,
+      z.x + z.w / 2,
+      z.y + 180
+    );
+    ctx.textAlign = "left";
+  });
+}
+
+function drawPassenger(p, drawX, drawY) {
+  const isSelected = selectedPassenger && selectedPassenger.id === p.id;
+
+  if (isSelected) {
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(drawX, drawY, 24, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // 몸통
+  ctx.fillStyle = p.shirtColor;
+  ctx.beginPath();
+  ctx.arc(drawX, drawY + 12, 16, Math.PI, 0);
+  ctx.fill();
+
+  // 머리
+  ctx.fillStyle = "#fed7aa";
+  ctx.beginPath();
+  ctx.arc(drawX, drawY - 4, 11, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 승객 정보 태그 (좌석 상단)
+  const cardW = 148;
+  const cardH = 54;
+  const cardX = drawX - cardW / 2;
+  const cardY = drawY - 65;
+
+  ctx.fillStyle = "rgba(15, 23, 42, 0.95)";
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 6);
+  ctx.fill();
+
+  ctx.strokeStyle = isSelected ? "#fbbf24" : "#475569";
+  ctx.lineWidth = isSelected ? 2 : 1;
+  ctx.stroke();
+
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "bold 11.5px 'Malgun Gothic', sans-serif";
+  ctx.fillText(`🕒 ${p.exactTime} | ${p.station}`, cardX + 7, cardY + 16);
+
+  if (p.hideLineHint) {
+    ctx.fillStyle = "#f472b6";
+    ctx.font = "bold 11px 'Malgun Gothic', sans-serif";
+    ctx.fillText(`❓ 호선 미표기 (노선도 확인)`, cardX + 7, cardY + 32);
+  } else {
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "bold 11px 'Malgun Gothic', sans-serif";
+    ctx.fillText(`🚇 목표: ${p.line}호선 ${p.isTransfer ? "(환승)" : ""}`, cardX + 7, cardY + 32);
+  }
+
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "10.5px 'Malgun Gothic', sans-serif";
+  ctx.fillText(`🚃 ${p.vehicleCode} (${p.carNo}/${p.totalCars}호차)`, cardX + 7, cardY + 47);
+}
+
+function render() {
+  drawBackground();
+
+  // 좌석에 앉은 승객들 그리기
+  loungeSeats.forEach(seat => {
+    if (seat.occupant) {
+      if (isDragging && selectedPassenger && selectedPassenger.id === seat.occupant.id) {
+        return;
+      }
+      drawPassenger(seat.occupant, seat.x, seat.y);
+    }
+  });
+
+  // 드래그 중인 승객 최상단 렌더링
+  if (isDragging && selectedPassenger) {
+    drawPassenger(selectedPassenger, dragPos.x, dragPos.y);
+  }
+
+  particles.forEach(pt => {
+    ctx.globalAlpha = Math.max(0, pt.life);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  floatingTexts.forEach(ft => {
+    ctx.globalAlpha = Math.max(0, ft.life);
+    ctx.fillStyle = ft.color;
+    ctx.font = "bold 15px 'Malgun Gothic', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(ft.text, ft.x, ft.y);
+  });
+  ctx.textAlign = "left";
+  ctx.globalAlpha = 1;
+}
+
+function gameLoop(timestamp) {
+  const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+  lastTimestamp = timestamp;
+  update(dt);
+  render();
+  if (gameState === "PLAYING") {
+    requestAnimationFrame(gameLoop);
+  }
+}
+
+function getMousePos(e) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: e.clientX - rect.left,
+    y: e.clientY - rect.top
+  };
+}
+
+canvas.addEventListener("mousedown", e => {
+  if (gameState !== "PLAYING") return;
+  const pos = getMousePos(e);
+
+  for (const seat of loungeSeats) {
+    if (!seat.occupant) continue;
+    if (
+      pos.x >= seat.x - 76 && pos.x <= seat.x + 76 &&
+      pos.y >= seat.y - 68 && pos.y <= seat.y + 45
+    ) {
+      selectedPassenger = seat.occupant;
+      isDragging = true;
+      dragPos = { x: pos.x, y: pos.y };
+      return;
+    }
+  }
+});
+
+canvas.addEventListener("mousemove", e => {
+  if (!isDragging || !selectedPassenger) return;
+  dragPos = getMousePos(e);
+});
+
+canvas.addEventListener("mouseup", e => {
+  if (!isDragging || !selectedPassenger) return;
+  const pos = getMousePos(e);
+  isDragging = false;
+
+  for (const z of boardingZones) {
+    if (pos.x >= z.x && pos.x <= z.x + z.w && pos.y >= z.y - 15 && pos.y <= z.y + z.h) {
+      assignPassengerToLine(selectedPassenger, z.line);
+      return;
+    }
+  }
+});
+
+window.addEventListener("keydown", e => {
+  if (e.key === "m" || e.key === "M") {
+    toggleMapModal();
+    return;
+  }
+  if (e.key === "Escape" && gameState === "PAUSED") {
+    toggleMapModal();
+    return;
+  }
+  if (gameState !== "PLAYING") return;
+
+  const firstSeatWithPassenger = loungeSeats.find(s => s.occupant !== null);
+  const target = selectedPassenger || (firstSeatWithPassenger ? firstSeatWithPassenger.occupant : null);
+  if (!target) return;
+
+  if (["1", "2", "3", "4"].includes(e.key)) {
+    assignPassengerToLine(target, parseInt(e.key, 10));
+  }
+});
+
+document.getElementById("start-btn").addEventListener("click", startGame);
+document.getElementById("open-map-btn").addEventListener("click", toggleMapModal);
+document.getElementById("close-map-btn").addEventListener("click", toggleMapModal);
+
+drawBackground();
+</script>
+</body>
+</html>

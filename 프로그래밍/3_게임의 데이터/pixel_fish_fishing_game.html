@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2D 도트 어류 도감 & 낚시 게임</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #0f172a;
+    color: #f8fafc;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  header {
+    width: 100%;
+    max-width: 1040px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #1e293b;
+    border: 3px solid #334155;
+    border-radius: 10px;
+    padding: 12px 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+  }
+  header h1 {
+    font-size: 20px;
+    color: #38bdf8;
+    letter-spacing: -0.5px;
+  }
+  .hud {
+    display: flex;
+    gap: 16px;
+    font-size: 15px;
+    font-weight: bold;
+  }
+  .hud span {
+    background: #0f172a;
+    padding: 6px 12px;
+    border-radius: 6px;
+    border: 2px solid #334155;
+  }
+  .hud .gold { color: #fbbf24; }
+  .hud .count { color: #34d399; }
+
+  .main-wrap {
+    width: 100%;
+    max-width: 1040px;
+    display: grid;
+    grid-template-columns: 1fr 340px;
+    gap: 16px;
+  }
+  @media (max-width: 900px) {
+    .main-wrap { grid-template-columns: 1fr; }
+  }
+
+  .game-panel {
+    background: #1e293b;
+    border: 3px solid #334155;
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  canvas {
+    width: 100%;
+    max-width: 660px;
+    height: 480px;
+    background: #0284c7;
+    border: 3px solid #0f172a;
+    border-radius: 6px;
+    image-rendering: pixelated;
+    cursor: pointer;
+  }
+  .controls-bar {
+    width: 100%;
+    max-width: 660px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 10px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .guide-text {
+    font-size: 13px;
+    color: #cbd5e1;
+  }
+  .btn {
+    background: #0284c7;
+    color: #fff;
+    border: 2px solid #38bdf8;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 13px;
+    transition: 0.15s;
+  }
+  .btn:hover { background: #0369a1; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn.upgrade { background: #d97706; border-color: #fbbf24; }
+  .btn.upgrade:hover { background: #b45309; }
+
+  .dex-panel {
+    background: #1e293b;
+    border: 3px solid #334155;
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    max-height: 560px;
+  }
+  .dex-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #334155;
+  }
+  .dex-header h2 {
+    font-size: 16px;
+    color: #f8fafc;
+  }
+  .dex-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .dex-card {
+    background: #0f172a;
+    border: 2px solid #334155;
+    border-radius: 8px;
+    padding: 8px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    transition: transform 0.12s;
+  }
+  .dex-card.caught {
+    border-color: #38bdf8;
+    background: #172554;
+  }
+  .dex-card img {
+    width: 64px;
+    height: 40px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    margin-bottom: 4px;
+    filter: brightness(0.25) grayscale(1);
+  }
+  .dex-card.caught img {
+    filter: none;
+  }
+  .dex-name {
+    font-size: 11px;
+    font-weight: bold;
+    color: #94a3b8;
+    line-height: 1.2;
+  }
+  .dex-card.caught .dex-name {
+    color: #f8fafc;
+  }
+  .dex-tag {
+    font-size: 10px;
+    margin-top: 3px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: #334155;
+    color: #cbd5e1;
+  }
+  .rarity-전설 { background: #9333ea !important; color: #fff !important; }
+  .rarity-희귀 { background: #2563eb !important; color: #fff !important; }
+  .rarity-고급 { background: #059669 !important; color: #fff !important; }
+
+  /* Modal for Sprite Sheet Viewer */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 50;
+    padding: 16px;
+  }
+  .modal {
+    background: #1e293b;
+    border: 3px solid #38bdf8;
+    border-radius: 12px;
+    max-width: 720px;
+    width: 100%;
+    padding: 18px;
+    max-height: 85vh;
+    overflow-y: auto;
+  }
+  .modal-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .sprite-sheet-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 10px;
+  }
+  .sprite-item {
+    background: #0f172a;
+    border: 2px solid #334155;
+    border-radius: 8px;
+    padding: 8px;
+    text-align: center;
+  }
+  .sprite-item img {
+    width: 80px;
+    height: 48px;
+    object-fit: contain;
+    image-rendering: pixelated;
+  }
+  .sprite-item div {
+    font-size: 11px;
+    margin-top: 4px;
+    color: #e2e8f0;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎣 2D 도트 어류 18종 낚시 게임</h1>
+  <div class="hud">
+    <span class="gold">💰 골드: <b id="goldVal">0</b> G</span>
+    <span class="count">📖 도감: <b id="dexCount">0</b> / 18</span>
+    <span>🎣 낚싯대 Lv.<b id="rodLv">1</b></span>
+  </div>
+</header>
+
+<div class="main-wrap">
+  <div class="game-panel">
+    <canvas id="gameCanvas" width="660" height="480"></canvas>
+    <div class="controls-bar">
+      <div class="guide-text" id="statusMsg">좌/우 방향키(또는 A/D)로 배 이동, <b>스페이스바</b> 또는 <b>캔버스 클릭</b>으로 낚시!</div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn" id="btnShowSprites">🖼️ 도트 스프라이트 보기</button>
+        <button class="btn upgrade" id="btnUpgrade">⬆️ 낚싯대 강화 (300G)</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dex-panel">
+    <div class="dex-header">
+      <h2>🐟 2D 도트 물고기 도감 (18종)</h2>
+      <span style="font-size:12px; color:#94a3b8;">미획득 시 실루엣</span>
+    </div>
+    <div class="dex-grid" id="dexGrid"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="spriteModal">
+  <div class="modal">
+    <div class="modal-top">
+      <h3>👾 변환된 2D 도트 스프라이트 시트 (18종 원본)</h3>
+      <button class="btn" id="btnCloseModal">닫기</button>
+    </div>
+    <p style="font-size:12px; color:#cbd5e1; margin-bottom:12px;">
+      첨부한 18종 어류 이미지를 픽셀 아트로 변환하여 인게임 엔티티로 적용한 스프라이트 목록입니다.
+    </p>
+    <div class="sprite-sheet-grid" id="spriteSheetGrid"></div>
+  </div>
+</div>
+
+<script>
+const FISH_DATA = [{"id": "cisco", "name": "시스코 (Cisco)", "en": "Cisco", "rarity": "일반", "price": 120, "speed": 1.4, "depth": 0.25, "row": 0, "col": 0, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAOCAYAAAA45qw5AAACV0lEQVR4nK2UzUsbURTFf/MmOvkYxUSpk1DDWBddFYduXIob/QNc2V1Rd7oquGqRLLppcZVQKBKkG7vqqrtC/4cUCoWCNdiikYqpNdFEnHldTN9LUuMH0rO6c+9755z73p0HgON6khvAcT35aftIOq4nHdeTr998lE+fb8q1V+/lTTkUhON6Ml8oosiu2zAzNXkhV60e085xEy7DcT25sLgCwPj4fZaX5qmUS0Z7lype39jk65ctLZZM9lGtHmuyZLJPx3YizurqE4AOPi2syBcWV0gm+/SGSrnUYUoR24k4gTEMQE8sgR+c6nrQDAAQcp9a/UTnX754pmNlQgvncmu6mBocYHlpnnyhyM7OLgBxexRhCYSMEsigZV2ctUIZDbsxjdBQY08bsBNxMtk0i48fUSmXDC28vrHJj+8BsWiT5ukvAKzYAKcNC2GJllDQixkxkb4MDbQJq7owwvXnZ6HoSW2bavWYkbvDWlwz7u7sIeS+7jiTTYddWAJTxCDoDb8NgX/ut7r+m1cwI2aYlgGiJzwBNQ8AjXp4NYY65lr9hGw2w/LSvCZ5++4Dtd8HAOwfxPDPfS2ujlT6Ugsp4aOfn7WYPTgGjT1SgwMMpUeYm52mUi4ZEUC3D50TODc7LfOFItFEjLF7CQC2vtU7OlTiZsTUxuL2KLAd3usdsPsfkEpZzExNXhyubiOvarncGplsGrt/qNuSrkilLB2rf79dI/JvohvUZLaTKRweNrvW2h+aS//j63DVK5QvFAE6ZuMysf8Gx/Vu9U4DiOuXXI2HExO32vcHcQUDGWdIo4oAAAAASUVORK5CYII=", "pw": 30, "ph": 14}, {"id": "anchovy", "name": "멸치 (Anchovy)", "en": "Anchovy", "rarity": "일반", "price": 80, "speed": 2.0, "depth": 0.18, "row": 0, "col": 1, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAMCAYAAAB1Lg0yAAABoUlEQVR4nL2Uv0oDQRDGfxtzuTPGGBONUUGvsLCwyHOIpQ9gYyFoYSfY+AJioWBh4wMINmLjG4hiKhU0EAloLhD/nLkzOUPWIpx65wVMBAcWlp2Z75v9ZmehC8voWZnRs/LwJCfd/dnlrczoWflbDNEN6e7ePqcXeapmnWQqSnZGZ2lxgaPjA+Zm5z9jS4VcW/yOiN0bra1vkr8zPL5kKspYOsV9uQLA9NQQqyvLbYsQfnm+B/h9u3v73BUqPFVfeazYAMTiKlWzTiyuBhY7MphgJKOyurLswRZnl7fy/OKBdLofgKXFBQ9R0XCwbYuX50cABhJJAJRooq0yrvU0LIyyEUgu3J4VDQcATQ0jHYs326EmQ21J+lXvO3qtCwrXV4xPjH7GK7xj2xaaaAYTA6xt7AAQCkcYHnAwTcmT1WgVI5otdOVLzlA4QrPheMhrzjtaRKFXaRUVjws0LUatVg2W+iZfwjQlItLHcCLkkRtakoO3DVvbOxilOpN66ocvyH68cHf+vi9/kv/cP8OdzK8HtOOkP+T9H+BvSTv9+rq1DzQmx/3q/nCuAAAAAElFTkSuQmCC", "pw": 30, "ph": 12}, {"id": "burbot", "name": "모오케 (Burbot)", "en": "Burbot", "rarity": "고급", "price": 320, "speed": 1.1, "depth": 0.85, "row": 0, "col": 2, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACIAAAANCAYAAADMvbwhAAADAklEQVR4nLWUQWgTaRTHf4GZiZOYqZN+urVpaLRNvHUT9bTuaU/Sg7vsSb0IwhaWXry1By/KHprbXopQwWPpUQpbKhRE0B7ENiLqyurSYq22Nc7YTJOvyQTiIc5Xk2rRg+80PN73/r/3/+Z9IdqiK5VttOcAZqYnGTxzfld+bflh6HP1QZ+Z6UlerazguO6umrhtA9CTTBJqPzwxnuf/5y8olTye//cCAF030DQNKSsACCHoTSXpS/czNDyigD4dIgAIer1aeY2UFYQQAITNsNI99fNPOyBdqWxj7K9R5mbn8LY8Dh38gZ5kN67zHjt+AICKlFRllXK5wsbbdRLdCWIdMaqyytTNWSbG8wBq+nt35hV8EJZlYRgGAOVyhWg0QvZkFq3dqkQygVN0kbLC8tJLHPcdm5ud+H4N04xQr9cBWiAAzv52mnt354mYJq7zHgApK+i6wZPHjwE4nDiMrjch0pk+bNFJ3LYZGh5pggRuFBYKVGWVaDSCrmsYhoHv1/D9GkIIisWiuiopt5FyG9Pch+834YrFIkIIyuUK9Xod04y0uBHbH8Nx33H8SI7839dVfm35YUjrSmUbvw/+wv35+5RKpRZB04zgbXnqgBCCsBlmdWUVIQS1Wg3fr38U3YeUTRhd3xkA4MdslriwefbvM96svsFNHVEAQW/twrlfuT13m8yxDOlMP7kTORzXZfTymAL48+JZ1tc2WFpeUpM1rd9G0zQlalmWAgsGiUYj2PED9B5NETFNOJ4jdyLH1M3ZFrc0b7M5sbflYVkxepJJhoZHWmiv3aABMHLpDxYeFPC2PHTdoKPDImyGcZoGIuU2vl9T/0FPshvLimGLTkYvj+08ATemdq196MrVscb62gbpTJ+6t73ehonxPIWFAouLBWL7Y6Qz/QBqu4JepZJH79GUcjZY7y/1btn9LxW1wwBMjOdxXJeBgQEABs+cZ2Z6Un1/S0+AryraC+hTwSD3teJ7Nm8X+Fzuu0ZXKttYfPS0Mf3PLSUc5BYfPf3uMB8AgUh50vTr8yoAAAAASUVORK5CYII=", "pw": 34, "ph": 13}, {"id": "chum_salmon", "name": "백연어 (Chum Salmon)", "en": "Chum Salmon", "rarity": "고급", "price": 450, "speed": 1.8, "depth": 0.42, "row": 1, "col": 0, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACIAAAAPCAYAAACBdR0qAAACvklEQVR4nL2UXUhTYRjHf7ZwE8zD5sc+dLqbmYMmJ0aGuwlCJUS6yRuhhBhdG3lV3ocIiiIEXYjgRAkRr4S1qQnShcVqOS/Eulhf7ujSMRPaBD1d2Dlufswy63/1nvM+7//5Pe/zvi+kyWQTZU4hk02UTTZRftjbI/dOT8qn9VHNFtZjf2yirOsa8crWa7Vy5a2bcteIV1bgFL+TfHOUoL6Bbj6urlBhtNDmaUeKhHIOJgTU/+nGQz4voTch+p8+2Ys1llHnrkVfUkyu0UCnp4Mhn5fWG3dI98gAMdlE2R8MMOr1MjwxppoM9g4hRUI5SsK+gW5C4XcM9g4B8OBxO/PRJT7NL6MvyCe+uQVAYid1qFpBo0WwFtHgcquFHgTKqM5aY0da/QKAw17FwtRb/MEAUkzihS/A+NwsgkZLYifFj28x8oqKETRaAFIlumO3PRlNAKhrbPpCLjgsvOyfzGyNAnP3fivDE2PqpMNexa6g41wiSSS+DoDOLBybMF0l2nwA1lJbx8IJGi117loAzisQSnvStSvouGK1gxVcwPLO+iHDxMpG1oQA8fAHAPKKitGZBbRrSZKAviCf15/fI1gMeyCKgothdWwyltHU2MR1sQYA33Mf32fC7Ao6tdcAUTHJ9uoG89GlQ4CCxYCAgVe/QJxuJ5WaQoLJMIJQRJ3LTa7RgBndPogUk9QD57BX0djSTKeng07AHwwQX4vtzW9uMZWYwdNyG4dYjT4mQWk5FV8tREnuk4j7w6vmKnKNBgDM6DA6L7K9uqF+t3naM89Idd1lXJec6s046qoq17znUTf+YEBNNur1Mj43S7mtlHuNzTjEagAaXPX4gwEaXPXHtk6KhHKyvhVHKT1GGSvnK7gYzigkPS6b55lJeUH9S+G/e97PEui/JvudhP8UStn+Z9PTWWFMNvHEmIP6CZooRKNhnnMFAAAAAElFTkSuQmCC", "pw": 34, "ph": 15}, {"id": "halibut", "name": "광어/넙치 (Halibut)", "en": "Halibut", "rarity": "희귀", "price": 680, "speed": 1.0, "depth": 0.9, "row": 1, "col": 1, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACYAAAARCAYAAACxQt67AAADX0lEQVR4nL2VsU8bVxzHP76zMW58ViFx5VqqcAERiQy9Tl7KUKUmGyRSRhiYMjj8GZ06VYkrRR0yhLFSC0vUOFWGVFWpKtWRAoOF4VAl92KTEPmc2sb37jLQ9/DZBilp0+/i59Pv3u/zvr/f+12It1QqY/ob62sUH/xEubzD5mYJp3F45jtGYoxs1mRmZppbhbsA2FYpNCxWPUxlTF+uTwvujdtYX6Nw+w6VSo293S2V2IgniI7GCYdHABiN6QA0nRYHB1W1T+bjKeY++3QoYCpj+iG5uJKbAzjzNL0uFYu/Y9sWTuOQdHpCweh6FIBu18XzWmhaDE3T0fXjrYTo8Kr5AqfZGAC0rVJI5lBg05MX2dvdGrBbwqUypr+aXwmUTQJpWmzA2UgkTGTEpXsURggfzxPqOUCn49BpN3GaDYx4gtlLk/xYfIysRiDpD98/YPvprwC8P/4hX+Q+V8FXcnNsb+1Sre6TTk9wLj4OjKDrIYQ47gJdD9HtugG4YVBCdP6JjyoHAa5em1fVCtR1Nb/CvXvf4TQOefniLwA+ysySzZpsb+2q08XeS6qkEkiWrxdKSsbJWCF8XLcJwNTUBzyrOTyv1zmfTFJ6UsK2SiFNvmBbpdCtwl2Wl68HSvKntc3D4iOio3FSqQzn4uNomggACeEjhI+mHTe6pukKptcxzxN0uy6vmjaddpODgyrPag7tllA9J6XRp3J5R5VS/hqJMeJGDNu2cN2jAXckYL9kjHSv9XedWq1CtboPgBFP8Lxex3WP1CXYWF87uZVwcjMfFh+pjdPpCa5emyc3fxmAwu07bG6W1EiIRg06HQdNiwX6STrXW+JIJEy361KrVQLwsvHzN28AsLC4NNj83xS+VUCzlyaZmZkmN3+ZhcUltdFqfoX7939RM+nChTRxI0a7JfC8k1JKeZ7A81oDbnbaTc4nk4FZBqiREQADAkG9wb3OyrX5iYm1d+KAdPI0yfEAkM2a5G/eYGFxaWB/5VhvwrOmfr/kgR7//AfWXuXUT5KRGMNpHGIkxlhevk65vKPG0LB8gR57W8kDyeG7v/8S27YAFKhsjd4B2u9Uv/41WD9gryRsvzupjOm/SWX+U6Uypv/bk6f+MOB3lrD//2nJ/1eoL7/6WoFIV96FM68Blmzlj1uU2lkAAAAASUVORK5CYII=", "pw": 38, "ph": 17}, {"id": "pollock", "name": "명태 (Pollock)", "en": "Pollock", "rarity": "일반", "price": 220, "speed": 1.5, "depth": 0.6, "row": 1, "col": 2, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAMCAYAAAB1Lg0yAAACYElEQVR4nKWTTWsTURiFn4GYNk4mH5MpJKFDY1BSEq0p6SYoYqESKigiLa78Af0Nrv0BgtCdoFut21IaUFdRUQiKpZGYpi20sZkmkyYxbRDGRZxLv9QWz+ryfpzz3vPeK/EXBCNJq1LOS8fFc9lZ1ksfULUo+vAY7xafMP/8taiZnL5O6uo0idQUx3E4/iQIUFhaIBbPWJVyXrJjALnsLO/fzPH21Wd8mp/b99YAuHDpnOAoLq8S1gt8+fiCRGpK9NpDSIfFbEGAWDwjiHLZWTz+AXbqVebnnlLdNAEYCPkIaG4A/FoAr1cWPY1Gm36XG1WLIntU1HCUWDxDpZyXJFt05s6wILo4miCRmsThUqhtlITQ+M0r7HZa1I1tIdJotBkcPEuzKaEoYnYAmk2J8reeG9tGi2s3bgEwcfcBDntfzx4/wjTqmEad6qbJbqdFWB9hY/0TAc1NQHOz22nh9cp4vfJvEQuQAQtn3xmgKwZoNqVDLqxRM0ro0bHejgtLC9Q2SgyEfJhGHQDTqNPvciN7VPpdbkJ6TxQ4citFsdjrOqlumRSXV0W8umkyfT9No9GzPDE6juxRRd4Ri2fIvnwIgE/zC6v16BhqOEp7p0bNKBHWR0SjWc3T5+xyGPv3nh6/zF7XSVg/L/a7H2LHR1iOQWFpgZ+dJmtfF6lumQdy9mDtnRqyRxUPESA9MXOgtlLOSw77cBLhWDxz4EvZbiiKg9BQDIdLIT0xI35Fe7VAaCgmxE6i8U8EI0krGElaK8WcZZ9t54KRpNX48V3kTk160tr/5RANK8Xc6ac9JX4BwsgTObyjn9kAAAAASUVORK5CYII=", "pw": 30, "ph": 12}, {"id": "pikeperch", "name": "잔더/파이크퍼치 (Pikeperch)", "en": "Pikeperch", "rarity": "고급", "price": 480, "speed": 1.7, "depth": 0.55, "row": 2, "col": 0, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACIAAAAOCAYAAABKKc6PAAADM0lEQVR4nKWTT0ibZxzHP29ooq15U1PMn9qowVrWVu3CFsZkh+HE0y5eBt52GfTmobTXHnqtbLDLGPRS2KFTBmV0BykmO1g2WIS0mjhpk8UYXN5ETZs3b7QJ5Okhvo9JTNqV/eDhfR74vt/f5/n9fo/Ce4bXHxCN5wePH5JLJlmJbzbpKsUqhqjRo1iwOaycd7oYH73EN199TTYVVVp9T70vRDiyzGr4CVmLheC1MTLRZ6zEUxiiJnUHunG8ByjWwaxqt/RphVHa3bJT3Fu8z9/pbdLpbQDOO10clqvEEklyOQ0At9sDQC6n4XZ76HOoxF+8IPDRFXYy+4xeHGZyeoLZ6Rnpm01FFcW85drqUyrFElmLBV3T6T5jZXz0EvbeswD88SRCPJWhR7FgiJq89Wm1B4CtRFIm3i3q5HIaV0dG+OLTMUJ/ruNxuUjmND4cHwFg0H5Ggsxdv8GpbCqqTAanxL3F+1SKJXRNR8vnMUSN1bVN+n3ncHb1ouXzHOgGW0cJDo5MehSLNOxzqNgcVigeVyaW0BgZG0bXdIbdHnRNByC0ngRgaKj/uDVme8zBiyU0Yom6sN93DkDCGKKG82yXTO7s6qXw+iU7mX0+Hv8AgH8LeQqvXgPICgBU9UO2tnbwuFyoHpXgtTFmp2fIpqKKHNZsKqrMTs+IB48fshLfpM+h1ks4OMDlwQHZotLLVwCU9/cASJfKqNS1h+UqqkeFQr1VQxeHT8yZCXF5cEBCnKjI9z9+S7pUlsP4ie8CN2/dlibhyDKJfzL8/FsYgKt+HxOfBSVcu1iLPceqdlPVD5tmzuNUmQxOSZATz9dbq+H1XcDmsDN3/UbTm58MTon5u3c40A1yR4Pncap4nOoJAK2gE3m2jlXt5svPJ2jwIBxZboI4EV5/QGzs7omN3T3R6Ul7/QGxsBQSC0shqTOXed7Y3RPzvzwSc9/9IBaWQk2aRl3HMpqJGkXmvvHbulr/NUFMiHY53grRqUJef0D8/jwlzGr8tPirePTXU7lajdtBviva96gN/fzdO2/V3bx1u3PP/0NY3iUwzbeNCttGBZvDjs1hp9c/hM1hB5Df/xNvAEbiptgSMZxnAAAAAElFTkSuQmCC", "pw": 34, "ph": 14}, {"id": "vendace", "name": "벤다체 (Vendace)", "en": "Vendace", "rarity": "일반", "price": 150, "speed": 1.9, "depth": 0.3, "row": 2, "col": 1, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAMCAYAAAB1Lg0yAAACO0lEQVR4nK2Uy2sTYRTFf9GINiSZSWLSiCUdAqUQRNOdiEpcuCiD60L9CwRx2Y2KC3WTLoS2UOiuQn20giCMUF2Y+qZSGkuDlEKIbUrbkaSZpKQ+IuNC5iNxEs3Cs5n73cc5c888HDNz8+b0vRkKuk53b4yeSJiR5B0AtnJpR1iJmzRBciRJPr/J9KPHAARDnXzRtwHwS5KNy+KzYkdYiZsXL11mafEDP799BaDv5BkGB/pREyqjkxOsZj5RqPxgLbtCQdcBKBqGIAyGOkUsS14Kui7qfkkiEApxQT3P0JUhIe4AsMQt4qJhiIGSURabWCKy5MXtO4zfF6DmDopadbeKy+2iulsFoLazBkA+l0WWvESivUyNj7GVSzuc1tDgQD+zTw/w4uVbwKBoGOw/eIguJUqXEsXpi9jsrrldDYIW6sWdvgjHfQGKOwXWsiuiRwhnljIsflwW9gCcO3sKr+RmtSTabFtZQvVXK3YSIOD5TqHC7+f94L7d6ljfiQaLX80+R0tpZD9vsJ1fx+vx0CHJAOwZpYbNF9b3OH3siDi/Xt7k4fANm0P1L5dYpbs3Rp8vwNT4mGhSE6qppTQAot1HURNqA5GW0nj35j09sr1eL/JXhJW42ezTsfJ/1sJK3FzIbZh3nzwzZ+bmm87+V9QLtLqpdtDSjlZkWkoTllpx27b+SzisxM1rt6+Ls9fjaaiXK5WGXP2PoV3sa5bcyqUdt67eFOQdkky5UiGf37SJdkgyo5MTLR1qhV8fbP3pu/0JWgAAAABJRU5ErkJggg==", "pw": 30, "ph": 12}, {"id": "coho_salmon", "name": "은연어 (Coho Salmon)", "en": "Coho Salmon", "rarity": "고급", "price": 520, "speed": 1.9, "depth": 0.48, "row": 2, "col": 2, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACIAAAAOCAYAAABKKc6PAAACyUlEQVR4nLWVS0hUYRTHf4rm2DDeO4yP6ww2SmoOCD7wRQiJFiUJbpQWboJsUVtrKQQuK3BlgQZuLKJaCJlIlkIvTfFRo5aN4IO5OungjDrmI5wWcW/36lgq9F/d+91zzvc759zvfGFoJCVnB13OTh4+aGRqcgqAK1cvYU0txutxU1hWy8L0SJhiCzD68Sntj5pV+6KSEk6fuaDGzCqoYrdczk4AUjPL1Xhhu0Hu3a6lr7dXXcvJzyEvv5DX3S+JsyZx7WYLCgDA6uI0zU33VfuT6SeJEWKIMgpEGwXMwnEdhEUUiDSIABhMIlkFVSxMj4SpIFJydrDxVjXDA8M6x4rKUpb8OyzKcwA4HHaW/Ds6m82AX/dus5r3VAHALS+z4l9RQTcDflLSMqisaSBCaxhlFHSZZeUVIEl2Ejd8bNkFvL5VAGKFcP0Ogn5ji2jC61vFIpoAVD8lEbe8zKI8R5w1CUmyAyFaA3/KrvS3/1ULH950YbOaSYiPA+Dn1gYRxwzqs1bKulae74tYRBOfxmcZHhgmJz8HMf4El6/f1bcmFJD2x2xtqmP2mxOAGCGGlLQMzMadPVC7FR5pZmd7maGRSV3Fo40CjlMO9QCEBNkPrrWpjp6Odl3bDCaRjVUf2xs+Po9/IVYIJ9GWDkCkQWTi64SaQOnZc0QaRArLatW4IU/NQWDedtyh+OINdc3l7CSwHqDnxWNW/Cucr6jGkmBTv4+NvkeW58nNLcKSYNMdWa0OBaLAaAMpbWxvq0eS7LpstQo1O/6LpOTsoAJ1lO8hT41WR6XfXblDOfa/exacmRoMzkwNBl1j3UHXWPdfs9gvjpScHVxbmz+Ur26gyfI8AMv+dQB+BPy0t9VTWdNwoOyUu8rrceP1uHE5O0nNLNeNgv2kG5FWayKyPK+7HyprGg7UHgUCYGioj67nTwisB4DfA/Jf1fkFTnY46gttJUoAAAAASUVORK5CYII=", "pw": 34, "ph": 14}, {"id": "catfish", "name": "메기 (Catfish)", "en": "Catfish", "rarity": "고급", "price": 420, "speed": 1.2, "depth": 0.8, "row": 3, "col": 0, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACIAAAAMCAYAAAAH4W+EAAACPElEQVR4nM2Uv0sbYRzGP8Fg9H6kYkBfq5GT1KkpOahDwUrH0v4DzaJjQHAvnUqn0r1Q6KjLQQtdpMWmuMQEBwVBrIqKYrSmRask3hkD4e3iXc0Zeg4OfZbj+73vj+d93oc3BCAMU6ZHx7CmJvEjPTpGPj+HbTsNeVVVaGlVKB8f0i26OTuvA1CvObS0KtRrf+v7jQRVx2ZxvkBpZynk5oVhyoWcBUDITXR2C1RV4cnTx2SePSJbWGd6Zo7dnS0AuroERydlYh1Rjk7K9N7u8Rbpukalcup9AX4f/eLsvE6sI8rg4B2K+wcA5GezTcmEhWHKzMQ4Hz98wrYdvnyeYbdYolI5perY9BsJdF0josXou2ju4yoiWgyAtfUNAI9ovLeHVDJBKplgu1giP5tt0g1hgIG48OS+ey9F/0W8WywR0WJE2sJNm/0oH/6kfHzoxan7D0gl47x4/tLLXVbDjYdG0tK7Gr9HMhPjfP2Wo15z0HSdzlgXuq41nN5PcH97i9WVZe9QrpoAHVEdAGtq8goZYZgy7LKyppCXC96/fSdfv3nF9Mwc+z8OWF1ZRlUVz7SuWdsjLSjtKgBtitpQE+/tIXpL9RYOxAWWT0XXIyH+AWGY8nKcmRhn5fsmVccGwDmzOa1UvP/Dww8B2NjYBGBxvnBlZjM1AokEEQuCf+lNzb1xCMOU/wWJveKa3CuuSWGYMlA6P2NXbmGY8rrSB80u7SyFAs26kLPIFta9nPsmLOQshkbS1/ZBEP4AD1X11HF7j2YAAAAASUVORK5CYII=", "pw": 34, "ph": 12}, {"id": "red_salmon", "name": "홍연어 (Red Salmon)", "en": "Red Salmon", "rarity": "희귀", "price": 850, "speed": 2.2, "depth": 0.52, "row": 3, "col": 1, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACYAAAANCAYAAADFVhxbAAACcklEQVR4nLWUP0gbURzHP+clgYSgZgg9FeRANFAovaUQMaSTEAvSoQbp0tJu3YSCBemcoVDI5iodpNI6dVDaxYqiJYOhQuGsoSEoRgK1KUFJzvg6xLvc5WoNYr/L/Xnv9/t93vf33pPWpydFvVhBVoIMPZjC1xcGoLZfAuDW5DMAthdmAdhZTFP8nIPCAZ0/f2PqRKpzmYxQCIDwqIY/kWQoHgMgEptwzZVMMABZCeLTxlAHIuwspqkXK/gTSWrZJerFCiX90AV0ajSeHm/z2/A1Ib01GY/XCW6EQuzfv3fhAh6/fIGUmZ8TZmGAkn5IOHKj8f4p2yxwdASAX8iOJCdS3SpuQrbKBXb7JgAr1apj3mA0CsDDJ0+RSl82hOmOHcb4VXYEBcSZq6BfyH91yIQ5NZpQx1JHY7y7i/CoxruvBUeuR9PPGYrHrLb+0zFTJf2w8VI4cACbsN6ajOFrFA+IM0f7jqUOvN1d0N9jxbU6ZXcLILWcce4xAH8iiToQsQ4BNA5CPqcDsLG6Tt/WlgvSroA4sxwC6E3eRVaCANSLFZdbdrjUcoZiPit5ACvIp4057LxI2wuz5HM6tewSbz9+Y0T/4XDFKBzgBejvYaVaZTDQC+Z5CXQyGO115BuOjzA+k4ZzKDhvJWC5FIlNWIMXSVE1oa+9Z2d1jTevXlurHY6PoA5EXPPzOd3x37yC7GqtKZX3dgU075LLoOxwM4k7fN/ctPZHajnTTmh7NRRVE4qqibYytsRl5udEZn5OlPd2RXlv90p5/osUVbOArhuqrbaZEPZvsx2Kqol223/tYIqqiQ+pKce/8Zl02/vxKvoDqLkxzEXlzHUAAAAASUVORK5CYII=", "pw": 38, "ph": 13}, {"id": "tuna", "name": "참치 (Tuna)", "en": "Tuna", "rarity": "전설", "price": 1500, "speed": 2.8, "depth": 0.72, "row": 3, "col": 2, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACoAAAARCAYAAACrfj41AAADgUlEQVR4nLWWUUhbVxjHf5cFBunDEhfbGBt6hUl7hUoSJ9nDNrFoaboX265jlLbbHgrtc6GFFfa2jT0MsS+Ce9hWO2kJy/ZiHI1Mug2DmEZroLeLgilak92kXke3QJnj7kHO7U1y1VjcHy738J3zne///c/9vnMlLPDKAaPvvaMAnP/wAiePn2ZuZgyAhfxfpDJZSgUN7bHKaHLB6kqTywfAmuRjp3AZKwCEFCdtHV30HgnT3dkDQCE3KwE47BzTapm2TJZYPMqtO+m6yK3tmN5ziOTS6goP8xvxvrzxLSGlme7OHqOQm5Ukq4NQdDS5QJPLR0hx1pATBHeinO+Vfymv/YHTtQ+AlxvlLdfr81M4Xft4+/X9HAyGuHz+A3tFBfY2K3z0rsLUIwfPijlW/nxpQ4FtiLW85q+xHWp6Cjxlcf3wNt7gbg3zrJjjl9SyaXN45YBRyM1KXjlgCGOTy8exng6G+gcYHhnkYNBJi+cNFktlnuSXKRU0ph5tmWMN6iEoED6wjiccQvE3cO7MJQq5WUnS9LzRHowwNzPGfTXHtc+/I6Q4zWKamB5neX4eAG3dCUBIaQZAL+oslsoAPMkv20fdAtaEwwfWzfE74QYAFH8D+1tb6e7sQbIq+vEXn3Lz5hhnz0Z4/2iI9mCkYuNYPGqqqvgb2OPy4G50V6zRi7o5FknsFC0epzk+efw0ZjF55YAxPDLI9z/+ADxvTaI1CHjlgDE3M0Z7MFKhNMAelweAv9dKnDtzyZbAxPR4RUKLpbKobIZHBs05q78QUfLKASMWj3Ljm68AaOvo4rOr12pIWskCZn8VuHUnzYN7dwE41XfCJF4NcQKJn6d4cO8up/pOAKAurdJ7JMyrjn9oD0bM+EIcKTGZNNSlVUoFjaH+ATML2ygWslai99WceRoi0c0gPp/fZ9IAZkwr7E7SUS3zVgSF08T0OAt5nVQma6oIG0qKKt3M193oJpXJoj1WaevoqituPbw2JXv99qhx8coV4/rtUSMxmTS8csCwtrjtfD8Z+NpQi6W6fF4YgpRXDhianq94bxdYEE1MJnePqHUTO3LV9uq5ehLdFZJWlTQ9bz5WJarnxLPbR1pzD9oFiMWjiNvLbq24GESP/T9Q0wZi8SipTBbFv3GN/Tr90Jw/1vsmPyV+463OQ6hLqwDmL+DeZqXGPtQ/8OIVW4X/AOIM/oixBILEAAAAAElFTkSuQmCC", "pw": 42, "ph": 17}, {"id": "nasus", "name": "나수스 (Nasus)", "en": "Nasus", "rarity": "일반", "price": 260, "speed": 1.6, "depth": 0.38, "row": 4, "col": 0, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAMCAYAAAB1Lg0yAAACMUlEQVR4nL2UP2hTURTGf/cR3n0370UxMfiixaShtpBazeok6SDYwaW0cx1LcVGETgqdhI5FMrh0jrg6iBicCqFDhxoRCUQKEo3EIX9fKX0O6btJaqug4rdcOH++75zDOVe4qay/ub5KMpkkt7gMQK26IzgFbirrA2yur1LZLnHY+AZAPZYgpEwAlCUBSMcTrKxt6NxhXhEIV7ZLyHicseQ4Sw+fnKbL4wdLNBsNWl0PR0laXQ+AyLkIAM3vTRwl6eFz0N3Xvpn0hOatVXeEcFNZv1jI8/pZXpNfvHETO2LTbra1rbL3SYuElIlFv3ipJN6RvYcPgIXQscO4PjlJ5mqG3OJyP9tNZf2nj+7xeeutDjKi5+lEowD4vX16+HqEgU2PzTJHBEwhCPU8vnT64olLCVqdFoDu3AhaX1nb4MqtuUG27dDtDaq2EJhCaGKpBkUEGI6XYcWFcD+m2WjghB0tWqvuCCPouFjI8/HVS53ojiVZuD3HTHoCW4DdaWEbhhb3uh5SSaSSmELghB3OKkt369XrtH2IRc8glWTcdbUoQCgQKu+W9Yhn5xcAyC0uUyzk9fZ6RwkHsRjCMjGVPdKxbRh4nS6He1XqsQSXbTWyrD9tdbGQp7xbpvbhHbPzCyNnFfjfvHjen8TUtF68r+2mHqVUUgvTbuFOTetFOuk89XING48HHvcfx/27d7iWyZx4hr/6E/4abirr/664PyIdfv8L3FTWf1/a8offf8X9A1ua6J2R5mFyAAAAAElFTkSuQmCC", "pw": 30, "ph": 12}, {"id": "pike", "name": "강꼬치고기 (Pike)", "en": "Pike", "rarity": "희귀", "price": 750, "speed": 2.4, "depth": 0.65, "row": 4, "col": 1, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACYAAAANCAYAAADFVhxbAAADAElEQVR4nL2UTUgUYRjHf2vLbuNuy7RmLMwmY6uSGusmmUlQHYRgi4SoQ3Sqm4fEg1dD6uoh6tDN7CARRWTkQiVlQZQVamEF5uZaranrblOuDruY00FnnDGTPqg/DMy8H//5vc/zvI+NRfnkkObfXKx/Ivkleh/2ADAeG7Dpa+obGxh9FyVys8sY/xX55JC22nzr+VbKSosJ19YxHhuw2c2TO6oreNr7AoD4xzjVu/dy5MgBmk42GaYTE2O8HBxi6/YqAG05nE8OaeOxAdtykENHDyMIbj5PJVjrEhAENwCqmiYen+Le3fsWUJvZsPV8K+2XrqCkFAC8kh9xncAm30ZUNb0AnJhmRkkBUBEsp6Ot3WIY6e4kXFvHqTMtJJIpRt9FSSozxD/GEb0iOYKb+UUvAFeuizzRReRmF7CUHQvYqTMtXO/sMsD27N1FoFBe+sHsHGomi+B0GMZOxxrcdhtrXQJTX2Zx2xcsk7NzkM0Y63QwsyqC5QQKZaIjMTweD/l5Xk43t/yYytt3ewwoAI/Hw86abQC8flNANPqeV0PDZLLfFtKQyQIOlOks82OT5AhuFGBeTeMSvaiaDcHpQM1kDSjdf/OWpXoOFMqcbm6xRMxujlbbxQ5jseSXyM/zEq6tM1JUVlpM/mMv0ZEYw+8/WU6fs1gz5ncdSh+bV9NIfonKyiCBQIFR7GYgXUbEPKKb4NYSksoMRUUyHW3t9D7sMTaEa+s0gPDB/QDs21NDdCTGh/FJwGGKoBVIl7hOION04HSsAaDpZNOKQLosNaZHZhHEskm/HFev3kKSNnD98jUi3Z28fvMWgK9KmkQyxcTEGPHENAB5uXbScxrlJUUEAgX09w/yoOcRoldk8PmzVdvNDxM64EqbzC1gpZYQ6e7kyeN+btx5gH99LturqvCIbiNl9Y0N9PW9pLIyyIWz534P7G/kk0PaoaOHGXo7ipJSOHH8mKWolx9sNS/7apN/Kr0N6Ff/V2H+iXxySOsbHtV8csh4/jvEz2SG+1uv7+69X+oS9x5xAAAAAElFTkSuQmCC", "pw": 38, "ph": 13}, {"id": "pink_salmon", "name": "곱사연어 (Pink Salmon)", "en": "Pink Salmon", "rarity": "고급", "price": 490, "speed": 1.8, "depth": 0.45, "row": 4, "col": 2, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACIAAAANCAYAAADMvbwhAAAC1ElEQVR4nJ2UzWvTcBjHP2EdnUuH61LaWhzrdLG6gY3uoG5eRNFDL56sf4F48bA/YhcvHvwHvFgY7rLDDhNfwBeog432oNBG2Ia22pI0HWv2QgfxkCamWQfOL4SQ5/c8v+/3eckjGOW89TGXY9DQ0JsGY9ducv/pKxz83iwI8aRiOd9qcRnja4Hywku80JsGx+HUuMyjFx+67vT7CI1KySovLdIqfQVAE/qYuHKFc3cy9IdCyOkMq7l5qoUCCUVhKCKxo+kUXq+wt6EeS95LjDw9TTyV4tLdx0cECfGkYq3m5im8XmHQ0FwxyQsXSSgKAKauoa6tsdvJWuj4OZCGwwyfOWN/BIP2++AAgOp+G8CNHRwOkxhPcv7GTJegAMBQRCIx0E8Tu8QCsPXlE/V6jd2m4RILHVK8xA6CQZf8MCgS6IhJDPTb5/Eo1f020WiM6sYmh+Ye75/PAXDryTNL2NmuWP6ea0Kfq1wckTAbOjQ0m8ibsUPu2HrB4+cICRyYtljxFOKIROzqdVt4XS11xSYvXCR15zaB2CgA7VaL1tZ3TF1j+8dPADdjbxv8gtzKeBA4MAHctrv2dqvFobnXVYWo/Heg1OKy6yxKEUQpgqlrdpXArpRD2snQ8QV7vgDMhk7iV8WOGYm4dlGKMDmbJTA5m+X98znSo2cRpQihsQkmZ7PuRMvpjKUWl6mrJQ7NPRKKQjyVOr4VPVD/8M4dWnnqMvFUCksM0x8KuT4CgHdPQPdvFU8qllpcpt1qUV5apF6vEY3GON0RPhSxK7Cj6W6lonKK0NgEgml0nTkCACZns118RxZLLzhCv31eoLaeR11bA0C5e4/Q2AS19TzFt29c/5kHDwlPKcjpzLF3+pfaPwnxC1rNzQMQnlK6KuXsh0BsFDmd6blBTwR/q/y2eFKxvI9RzluNSsna2a5YjUrJ8vv+twijnD9ymZ/AH+OcnyTOiz9WhmkbnQYG/wAAAABJRU5ErkJggg==", "pw": 34, "ph": 13}, {"id": "nelma", "name": "넬마 (Nelma)", "en": "Nelma", "rarity": "고급", "price": 560, "speed": 1.7, "depth": 0.5, "row": 5, "col": 0, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACIAAAANCAYAAADMvbwhAAACKUlEQVR4nM2Uv29SURTHP09+vPcqYAkv/FIMmjq58Ic46OTgQGIYTNPBpouJix2M0USNiTUOLPwFMDDJ5FRNGunQTjUNBA3QQmgfKlDA54Dv+h4+1NDF73LfPffc7/me8865EqdANJkyrPtGZVual2vui9FkysjmcpQ/7LJ0JcmlZIzr127MLchtkpoGJ5JoMmU42Wv1DoMBfNyrCFs2lyOTThvTvn/iB5CsmcmKyrPH67ZL0WTKKBTzIlsrHj59Tfugjn7cmxUXgG63xfkLCRKJCKsry47ChJDSm7fiUNM04hcvc3/tju1SNpejVu/Q7XT4/Kkm7H6/RuCciqwGHIUMejr6cQ9ZBllRAUgkIgCsrizTqGxLEkxK//zlK95tbtnIZRm0WJyT/hi907SRy4o9sFdxIbkDfJcMzhiSWK3QD6uEwjHaB3UG/R6youIPBlm/d/dXs5q/4P3WPoeNpihnKBZnwT3m6MsJhsf/W7Zm0OnvWX7D7hG+RR8L7vHPhM+SSacnzWqivFNlf29XVATg6lJYnLfaOt3uV76NXDA2GOCxBbKuVhgjnUF/jFdxEdZU/H4FLRSwTZmtIjdv3QYmPRIIRnj0YM0xu0IxT6ut0+z0hW048jj6etxDkT1ga1brBIkeKRTzlEqbbLx44uhohXXczQb2ehQimooWCtBq62TSaUdhM8d3mvxfHyNTfHmnyqLPK/713wLOwtwvqynGuj/NE//f4AeQxPH1Z6nZPwAAAABJRU5ErkJggg==", "pw": 34, "ph": 13}, {"id": "sturgeon", "name": "철갑상어 (Sturgeon)", "en": "Sturgeon", "rarity": "전설", "price": 2000, "speed": 1.6, "depth": 0.94, "row": 5, "col": 1, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACoAAAAOCAYAAABZ/o57AAADJElEQVR4nMWV30sUURTHP5NJuQlru+s6Utm4rrj9wDY3i35BYIX0g4ToQUoiQkTwRSif6h+wwpeiBwkKHwwkMPrxlBD0IFGCgUTiqmNtuc7u7LqxrYbV9CAzzbg7aVD0fbr3nnPu/dxzz71XABCloNY30M/9u4948eolug7W7uFBzx2i8rDAEolSUMs1nkuiFNTM/ag8LPxJPIDhqE926FgDbyfChsPZlvN0tV+2wIpSULt++yaXWtssi+eCAugb6AdgUokxHZ2lq/0yfQP9nKlrsMSuCFRfpLO3m3s3HxJTZQCK3RIXztVzqbXNyETL1SuMDo0YcW63mwc9dwDo7O1m1exXxj5FmUvN8yWZBCD5PR8ARc1QU+XlSzLJuvXrqd4iGRv+HXDOIz3ddNFSAlt9fo41HaejsZnO3m6e9jwhlvpm2QxAwFdC8ns+ippZLkFo6QRCoQtP3mfK/P5lgXOCAmzbf8IAMcOODI4yNPTOYjPDCoWuZSGXwmrpBAFfCWU1AfZVV3KmriELNuvoW65eYS41z/tw2FKrOowZ0AzndTtQ1AxetwOAjZ5CIvE0O2orUCdnKHCuNeLmUvNE4mnDRz8BLZ0gFApw8tSBrPrNuiCPHz3LAjTLu7kmC6aywgOAw+UEoFQsQsvPulOLm1oQGBkcJRJPA7CjtoJSsYjp6CxvXo2jqBk8eZ/ZeWS/JbtZGdXb7V3XyCRSOFxONqwtAGDsU9Tof5yfo1QsMmLtwH4HqqgZqrz57D61ZzF7H1KokzNE4mlmpiKEQgGjdm1vmRn6dNNFAFRVpczvZ/veKsq9xUwqMQugsPBrOrtxgPG3U4yNx5mZihBTZeqP1uMuLwEwsptJpIjL0wB4pFJW24Ga30VVVS22jsZmo62/kc+ev8bhcpJJpDh8aJdh12vN7L9q9itxeZoRVWarb/HG/yhaQ7m3mImkgrjJia+6komkgrAg0NHYbJ9Rs3L9LGZb30A/t27cpczv5304bDxlS31zzbUSReVhwTajdmB2qgptBxYf/3JvsW3cn3ybf12iFNREKai9GJc1vf3fYFaifwn4E8rdg5pj03vWAAAAAElFTkSuQmCC", "pw": 42, "ph": 14}, {"id": "siberian_whitefish", "name": "시베리아 백어 (Whitefish)", "en": "Siberian Whitefish", "rarity": "일반", "price": 290, "speed": 1.5, "depth": 0.35, "row": 5, "col": 2, "sprite": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAAMCAYAAAB1Lg0yAAACS0lEQVR4nK2UUUhTURzGf5OYuu7c6Ohc6NyFZUSJburKpyCEwDdH0EsUUuTTXgzCJ8kHH5LEB+lpIwhFjF4mUfSSBIFQPcQy8MEyt6Zkm5Nps80ednu47bDhnUX0wYVz7/n+3/f/zj3ngAGcqld7vfpVc6pezWi+lDez8EG7FLyrXb8T1u5H3mpO1Sufw2pNRmLB0QmSWyn8vjZu37gKwGYsajISexiJ8Hj+BTvpNDYhuHC+h4ZjCqntrKwtYjMWlX6GxvcezDAfeQaATQg6vR2MDQ0Smp1m6WOS9lYHO3kT8cQ3AD6vrUljxapIrez3LIpVwVHfgNvVWBbigHHR/OatYZZX4vLb6ZNuGl0e3kXfA5QZ1NqbjWQkcpl1PYRZfw9Pjh9MXGoeHJ2QaQCaVDe19mZcoppEeh+XqJZ8s9JgqPMzmyKR3tc5P/QG/F1nOHJYp3ZbnRzbhMDva6Oq2sJergqPckjhb6zG18ll1rGZodHl4URXDwADgYBx4tKltglBk1AIT44zv/CczG6e1HaWXEGhpV7np/cKsnYvVyXHyY1VANpbHZgtVgYCAUD/xxUTL6/EaVLdcmdvxqKm/t4+LTQ7zctXbwBICIVTnWfxHLcAkNnNAwXEUd28pd6jr1xdjdQt7uyKiUOz0wxeuVZGLs4BXA4OsxGL4+vuprvDw6dYSm68/ovnMFus2Otq6O/tO2Ba0bhoUEo0auxLMs/Y0GDZWV58+qiMW0njn1F6OzlVrzYyNaeNTM398cb673CqXu3J4tJfG/8CHujtkrSW9uoAAAAASUVORK5CYII=", "pw": 30, "ph": 12}];
+
+// Preload pixel sprite images
+const spriteImages = {};
+FISH_DATA.forEach(f => {
+  const img = new Image();
+  img.src = f.sprite;
+  spriteImages[f.id] = img;
+});
+
+// Game State
+const state = {
+  gold: 0,
+  rodLevel: 1,
+  upgradeCost: 300,
+  caughtMap: {}, // id -> count
+  boatX: 330,
+  keys: { left: false, right: false },
+  hook: {
+    mode: 'idle', // 'idle' | 'dropping' | 'reeling' | 'minigame'
+    x: 330,
+    y: 108,
+    maxY: 260,
+    speed: 4.5,
+    caughtFish: null
+  },
+  minigame: {
+    progress: 35,
+    barPos: 50,
+    barDir: 1,
+    targetStart: 35,
+    targetWidth: 28
+  },
+  banner: null,
+  bubbles: [],
+  fishes: []
+};
+
+const WATER_Y = 110;
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+function updateMaxDepth() {
+  state.hook.maxY = Math.min(460, 230 + (state.rodLevel - 1) * 55);
+}
+updateMaxDepth();
+
+// Spawn swimming dot fish
+function spawnFish(initial = false) {
+  // Pick fish weighted slightly by rarity
+  const weights = FISH_DATA.map(f => {
+    if (f.rarity === '일반') return 40;
+    if (f.rarity === '고급') return 25;
+    if (f.rarity === '희귀') return 14;
+    return 7;
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = Math.random() * total;
+  let chosen = FISH_DATA[0];
+  for (let i = 0; i < FISH_DATA.length; i++) {
+    r -= weights[i];
+    if (r <= 0) { chosen = FISH_DATA[i]; break; }
+  }
+
+  const dir = Math.random() < 0.5 ? 1 : -1;
+  const minY = WATER_Y + 26;
+  const maxY = canvas.height - 28;
+  const y = minY + chosen.depth * (maxY - minY) + (Math.random() * 24 - 12);
+  const clampedY = Math.max(minY, Math.min(maxY, y));
+  const scale = 1.45;
+  const w = chosen.pw * scale;
+  const h = chosen.ph * scale;
+  const x = initial ? Math.random() * canvas.width : (dir === 1 ? -w - 10 : canvas.width + 10);
+
+  state.fishes.push({
+    data: chosen,
+    x,
+    y: clampedY,
+    w,
+    h,
+    dir,
+    speed: chosen.speed * (0.85 + Math.random() * 0.3),
+    wobble: Math.random() * Math.PI * 2
+  });
+}
+
+for (let i = 0; i < 14; i++) spawnFish(true);
+
+// UI Rendering
+function renderDex() {
+  const grid = document.getElementById('dexGrid');
+  grid.innerHTML = '';
+  let caughtCount = 0;
+  FISH_DATA.forEach(f => {
+    const count = state.caughtMap[f.id] || 0;
+    if (count > 0) caughtCount++;
+    const card = document.createElement('div');
+    card.className = 'dex-card' + (count > 0 ? ' caught' : '');
+    const shortName = f.name.split(' (')[0];
+    card.innerHTML = `
+      <img src="${f.sprite}" alt="${f.name}">
+      <div class="dex-name">${count > 0 ? shortName : '???'}</div>
+      <div class="dex-tag rarity-${f.rarity}">${f.rarity} ${count > 0 ? '(' + count + '마리)' : ''}</div>
+    `;
+    grid.appendChild(card);
+  });
+  document.getElementById('dexCount').textContent = caughtCount;
+  document.getElementById('goldVal').textContent = state.gold.toLocaleString();
+  document.getElementById('rodLv').textContent = state.rodLevel;
+
+  const upBtn = document.getElementById('btnUpgrade');
+  if (state.rodLevel >= 5) {
+    upBtn.textContent = '⭐ 낚싯대 MAX 레벨';
+    upBtn.disabled = true;
+  } else {
+    upBtn.textContent = `⬆️ 낚싯대 강화 (${state.upgradeCost}G)`;
+    upBtn.disabled = state.gold < state.upgradeCost;
+  }
+}
+
+function renderSpriteSheetModal() {
+  const sheet = document.getElementById('spriteSheetGrid');
+  sheet.innerHTML = '';
+  FISH_DATA.forEach(f => {
+    const item = document.createElement('div');
+    item.className = 'sprite-item';
+    item.innerHTML = `
+      <img src="${f.sprite}" alt="${f.name}">
+      <div><b>${f.name.split(' (')[0]}</b></div>
+      <div style="color:#94a3b8; font-size:10px;">${f.en} · ${f.pw}x${f.ph}px</div>
+      <div style="color:#fbbf24; font-size:10px;">${f.price}G (${f.rarity})</div>
+    `;
+    sheet.appendChild(item);
+  });
+}
+
+renderDex();
+renderSpriteSheetModal();
+
+// Controls
+window.addEventListener('keydown', e => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.keys.left = true;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') state.keys.right = true;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    handleAction();
+  }
+});
+window.addEventListener('keyup', e => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.keys.left = false;
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') state.keys.right = false;
+});
+canvas.addEventListener('pointerdown', e => {
+  const rect = canvas.getBoundingClientRect();
+  const clickX = (e.clientX - rect.left) * (canvas.width / rect.width);
+  if (state.hook.mode === 'idle') {
+    state.boatX = Math.max(55, Math.min(canvas.width - 55, clickX));
+  }
+  handleAction();
+});
+
+document.getElementById('btnUpgrade').addEventListener('click', () => {
+  if (state.rodLevel < 5 && state.gold >= state.upgradeCost) {
+    state.gold -= state.upgradeCost;
+    state.rodLevel += 1;
+    state.upgradeCost = Math.round(state.upgradeCost * 1.6);
+    updateMaxDepth();
+    renderDex();
+    document.getElementById('statusMsg').innerHTML = `🎉 낚싯대가 <b>Lv.${state.rodLevel}</b>로 강화되어 더 깊은 심해어까지 낚을 수 있습니다!`;
+  }
+});
+
+document.getElementById('btnShowSprites').addEventListener('click', () => {
+  document.getElementById('spriteModal').style.display = 'flex';
+});
+document.getElementById('btnCloseModal').addEventListener('click', () => {
+  document.getElementById('spriteModal').style.display = 'none';
+});
+
+function handleAction() {
+  const h = state.hook;
+  if (h.mode === 'idle') {
+    h.mode = 'dropping';
+    h.x = state.boatX + 34;
+    h.y = WATER_Y;
+    h.caughtFish = null;
+    document.getElementById('statusMsg').textContent = '🎣 낚싯바늘을 내리는 중... 다시 누르면 즉시 감아올립니다.';
+  } else if (h.mode === 'dropping') {
+    h.mode = 'reeling';
+  } else if (h.mode === 'minigame') {
+    // Check if barPos is inside target zone
+    const mg = state.minigame;
+    if (mg.barPos >= mg.targetStart && mg.barPos <= mg.targetStart + mg.targetWidth) {
+      mg.progress += 26;
+      mg.targetStart = 12 + Math.random() * (76 - mg.targetWidth);
+      if (mg.progress >= 100) {
+        completeCatch(h.caughtFish);
+      }
+    } else {
+      mg.progress = Math.max(0, mg.progress - 14);
+    }
+  }
+}
+
+function completeCatch(fish) {
+  state.gold += fish.price;
+  state.caughtMap[fish.id] = (state.caughtMap[fish.id] || 0) + 1;
+  state.banner = {
+    fish,
+    timer: 150
+  };
+  state.hook.mode = 'idle';
+  state.hook.caughtFish = null;
+  document.getElementById('statusMsg').innerHTML = `✨ <b>${fish.name}</b> 획득! (+${fish.price}G)`;
+  renderDex();
+}
+
+// Update Loop
+function update() {
+  // Move boat when idle
+  if (state.hook.mode === 'idle') {
+    if (state.keys.left) state.boatX -= 3.6;
+    if (state.keys.right) state.boatX += 3.6;
+    state.boatX = Math.max(55, Math.min(canvas.width - 55, state.boatX));
+  }
+
+  // Bubbles
+  if (Math.random() < 0.08) {
+    state.bubbles.push({
+      x: Math.random() * canvas.width,
+      y: canvas.height - 10,
+      r: 2 + Math.random() * 2,
+      vy: 0.6 + Math.random() * 0.8
+    });
+  }
+  state.bubbles.forEach(b => b.y -= b.vy);
+  state.bubbles = state.bubbles.filter(b => b.y > WATER_Y + 6);
+
+  // Fishes movement
+  state.fishes.forEach(f => {
+    f.x += f.dir * f.speed;
+    f.wobble += 0.08;
+    f.y += Math.sin(f.wobble) * 0.25;
+  });
+  state.fishes = state.fishes.filter(f => f.x > -120 && f.x < canvas.width + 120);
+  while (state.fishes.length < 14) spawnFish(false);
+
+  // Hook logic
+  const h = state.hook;
+  const reelSpeed = 4.5 + (state.rodLevel - 1) * 0.8;
+  if (h.mode === 'dropping') {
+    h.y += reelSpeed;
+    if (h.y >= h.maxY) {
+      h.y = h.maxY;
+      h.mode = 'reeling';
+    }
+    checkHookCollision();
+  } else if (h.mode === 'reeling') {
+    h.y -= reelSpeed * 1.15;
+    if (!h.caughtFish) checkHookCollision();
+    if (h.y <= WATER_Y) {
+      h.y = WATER_Y;
+      if (h.caughtFish) {
+        completeCatch(h.caughtFish);
+      } else {
+        h.mode = 'idle';
+        document.getElementById('statusMsg').textContent = '빈 낚싯바늘이 올라왔습니다. 다시 시도해보세요!';
+      }
+    }
+  } else if (h.mode === 'minigame') {
+    const mg = state.minigame;
+    const diffSpeed = h.caughtFish.rarity === '전설' ? 2.4 : 1.9;
+    mg.barPos += mg.barDir * diffSpeed;
+    if (mg.barPos >= 96) { mg.barPos = 96; mg.barDir = -1; }
+    if (mg.barPos <= 4) { mg.barPos = 4; mg.barDir = 1; }
+    mg.progress -= 0.16;
+    if (mg.progress <= 0) {
+      h.mode = 'idle';
+      h.caughtFish = null;
+      document.getElementById('statusMsg').textContent = '💦 아쉽습니다! 대어가 줄을 끊고 도망쳤습니다.';
+    }
+  }
+
+  if (state.banner) {
+    state.banner.timer--;
+    if (state.banner.timer <= 0) state.banner = null;
+  }
+}
+
+function checkHookCollision() {
+  const h = state.hook;
+  for (let i = 0; i < state.fishes.length; i++) {
+    const f = state.fishes[i];
+    // Mouth position
+    const mouthX = f.dir === 1 ? f.x + f.w * 0.82 : f.x + f.w * 0.18;
+    const mouthY = f.y + f.h * 0.5;
+    const dist = Math.hypot(h.x - mouthX, h.y - mouthY);
+    if (dist < 22) {
+      state.fishes.splice(i, 1);
+      h.caughtFish = f.data;
+      if (f.data.rarity === '희귀' || f.data.rarity === '전설') {
+        h.mode = 'minigame';
+        state.minigame.progress = 38;
+        state.minigame.barPos = 50;
+        state.minigame.targetWidth = f.data.rarity === '전설' ? 22 : 28;
+        document.getElementById('statusMsg').innerHTML = `🔥 <b>[${f.data.rarity}] ${f.data.name}</b> 입질! 초록 구간에 바가 올 때 <b>스페이스바/클릭</b>!`;
+      } else {
+        h.mode = 'reeling';
+      }
+      break;
+    }
+  }
+}
+
+// Draw Pixel-style Scene
+function drawPixelBoat(x, y) {
+  // Hull
+  ctx.fillStyle = '#92400e';
+  ctx.fillRect(x - 42, y - 14, 84, 14);
+  ctx.fillStyle = '#b45309';
+  ctx.fillRect(x - 36, y - 18, 72, 6);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(x - 38, y - 12, 76, 3);
+
+  // Pixel Fisher
+  ctx.fillStyle = '#ef4444'; // Hat
+  ctx.fillRect(x + 2, y - 38, 14, 5);
+  ctx.fillStyle = '#fed7aa'; // Face
+  ctx.fillRect(x + 4, y - 33, 10, 8);
+  ctx.fillStyle = '#2563eb'; // Shirt
+  ctx.fillRect(x + 2, y - 25, 14, 11);
+
+  // Fishing Rod
+  ctx.strokeStyle = '#fef08a';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x + 14, y - 24);
+  ctx.lineTo(x + 34, y - 42);
+  ctx.stroke();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Sky gradient bands (retro pixel bands)
+  const skyColors = ['#38bdf8', '#7dd3fc', '#bae6fd'];
+  skyColors.forEach((c, idx) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(0, idx * 37, canvas.width, 38);
+  });
+
+  // Pixel Clouds
+  ctx.fillStyle = '#ffffff';
+  [[90, 28], [310, 20], [510, 34]].forEach(([cx, cy]) => {
+    ctx.fillRect(cx, cy, 48, 12);
+    ctx.fillRect(cx + 10, cy - 8, 28, 10);
+  });
+
+  // Water Depth Layers
+  const waterBands = ['#0284c7', '#0369a1', '#075985', '#0c4a6e'];
+  const bandH = (canvas.height - WATER_Y) / waterBands.length;
+  waterBands.forEach((c, idx) => {
+    ctx.fillStyle = c;
+    ctx.fillRect(0, WATER_Y + idx * bandH, canvas.width, bandH + 2);
+  });
+
+  // Max Depth Indicator Line
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.moveTo(0, state.hook.maxY);
+  ctx.lineTo(canvas.width, state.hook.maxY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.font = '11px sans-serif';
+  ctx.fillText(`최대 수심 (Lv.${state.rodLevel})`, 10, state.hook.maxY - 5);
+
+  // Seaweed & Rocks at Seabed
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, canvas.height - 14, canvas.width, 14);
+  ctx.fillStyle = '#15803d';
+  for (let sx = 24; sx < canvas.width; sx += 58) {
+    ctx.fillRect(sx, canvas.height - 34, 6, 20);
+    ctx.fillRect(sx + 6, canvas.height - 42, 6, 16);
+  }
+
+  // Bubbles
+  ctx.fillStyle = 'rgba(224, 242, 254, 0.6)';
+  state.bubbles.forEach(b => {
+    ctx.fillRect(Math.round(b.x), Math.round(b.y), Math.round(b.r), Math.round(b.r));
+  });
+
+  // Draw Swimming Dot Fishes
+  state.fishes.forEach(f => {
+    const img = spriteImages[f.data.id];
+    if (!img) return;
+    ctx.save();
+    // Original sprite faces right; flip horizontally if moving left
+    if (f.dir === 1) {
+      ctx.drawImage(img, Math.round(f.x), Math.round(f.y), Math.round(f.w), Math.round(f.h));
+    } else {
+      ctx.translate(Math.round(f.x + f.w), Math.round(f.y));
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, 0, 0, Math.round(f.w), Math.round(f.h));
+    }
+    ctx.restore();
+  });
+
+  // Boat
+  drawPixelBoat(Math.round(state.boatX), WATER_Y + 4);
+
+  // Fishing Line & Hook
+  const rodTipX = Math.round(state.boatX + 34);
+  const rodTipY = WATER_Y - 38;
+  const hx = state.hook.mode === 'idle' ? rodTipX : Math.round(state.hook.x);
+  const hy = state.hook.mode === 'idle' ? WATER_Y + 6 : Math.round(state.hook.y);
+
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(rodTipX, rodTipY);
+  ctx.lineTo(hx, hy);
+  ctx.stroke();
+
+  // Hook metal
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(hx - 3, hy, 6, 8);
+  ctx.fillRect(hx - 6, hy + 5, 4, 3);
+
+  // Draw Hooked Fish
+  if (state.hook.caughtFish) {
+    const cf = state.hook.caughtFish;
+    const img = spriteImages[cf.id];
+    if (img) {
+      const fw = cf.pw * 1.5;
+      const fh = cf.ph * 1.5;
+      ctx.save();
+      ctx.translate(hx, hy + 10);
+      ctx.rotate(-Math.PI / 2);
+      ctx.drawImage(img, -fw / 2, -fh / 2, fw, fh);
+      ctx.restore();
+    }
+  }
+
+  // Tension Minigame Bar for Rare/Legendary
+  if (state.hook.mode === 'minigame') {
+    const mg = state.minigame;
+    const bx = 180, by = 140, bw = 300, bh = 26;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fillRect(bx - 10, by - 28, bw + 20, bh + 54);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx - 10, by - 28, bw + 20, bh + 54);
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(`대어 파이팅! (${state.hook.caughtFish.name})`, bx, by - 10);
+
+    // Track
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(bx, by, bw, bh);
+    // Green zone
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(bx + (mg.targetStart / 100) * bw, by, (mg.targetWidth / 100) * bw, bh);
+    // Moving cursor
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(bx + (mg.barPos / 100) * bw - 3, by - 3, 6, bh + 6);
+
+    // Progress bar
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(bx, by + bh + 8, bw, 8);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(bx, by + bh + 8, (mg.progress / 100) * bw, 8);
+  }
+
+  // Catch Celebration Banner
+  if (state.banner) {
+    const bf = state.banner.fish;
+    const img = spriteImages[bf.id];
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(170, 155, 320, 130);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(170, 155, 320, 130);
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`🎉 낚시 성공! [${bf.rarity}]`, 330, 180);
+
+    if (img) {
+      ctx.drawImage(img, 330 - bf.pw, 192, bf.pw * 2, bf.ph * 2);
+    }
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(`${bf.name} (+${bf.price}G)`, 330, 268);
+    ctx.textAlign = 'left';
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

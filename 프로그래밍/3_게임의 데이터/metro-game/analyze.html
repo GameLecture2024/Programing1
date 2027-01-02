@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>지하철 기록 분석 도구</title>
+  <style>
+    body { font: 16px/1.6 system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; }
+    table { border-collapse: collapse; margin: 16px 0; }
+    th, td { border: 1px solid #bbb; padding: 6px 12px; text-align: left; }
+    td.num { text-align: right; font-family: monospace; }
+    pre { background: #f2f2f2; padding: 12px; overflow-x: auto; }
+    button { font: inherit; padding: 8px 16px; }
+  </style>
+</head>
+<body>
+  <h1>지하철 기록 분석 도구</h1>
+  <p><label>CSV 파일 고르기 <input type="file" id="file" accept=".csv"></label></p>
+  <p id="message">gaon-metro.csv를 골라 주세요.</p>
+  <table id="checks"></table>
+  <p id="special"></p>
+  <button id="save" disabled>game-data.js 내려받기</button>
+  <pre id="preview"></pre>
+
+  <script>
+    // 게임에 나올 승강장 여섯 곳의 역번호
+    const STOPS = ['101', '201', '204', '206', '304', '207'];
+    // 기록에는 없어서 따로 받은 공휴일 목록
+    const HOLIDAYS = ['2026-01-01', '2026-03-02', '2026-05-05', '2026-06-03', '2026-08-17',
+      '2026-09-24', '2026-09-25', '2026-10-05', '2026-10-09', '2026-12-25'];
+
+    // 줄 하나를 칸으로 자른다. 따옴표 안의 쉼표는 자르지 않는다
+    function splitLine(line) {
+      const cells = [];
+      let cell = '';
+      let quoted = false;
+      for (const ch of line) {
+        if (ch === '"') quoted = !quoted;
+        else if (ch === ',' && !quoted) { cells.push(cell); cell = ''; }
+        else cell += ch;
+      }
+      cells.push(cell);
+      return cells;
+    }
+
+    const toNumber = (text) => Number(text.replaceAll(',', ''));
+
+    function isRestDay(date) {
+      const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
+      return weekday === 0 || weekday === 6 || HOLIDAYS.includes(date);
+    }
+
+    // 글 전체 → 기록 목록과 확인할 숫자
+    function readCsv(text) {
+      const lines = text.split(/\r?\n/).filter((line) => line !== '');
+      const result = { rows: [], count: 0, sum: 0, blanks: 0, unreadable: 0, total: null };
+      for (const line of lines.slice(1)) {
+        const [date, lineName, id, name, hour, on] = splitLine(line);
+        if (date === '합계') { result.total = toNumber(on); continue; }
+        result.count += 1;
+        if (on === '') { result.blanks += 1; continue; }   // 빈칸은 0명이 아니라 모르는 값
+        const people = toNumber(on);
+        if (Number.isNaN(people)) { result.unreadable += 1; continue; }
+        result.sum += people;
+        result.rows.push({ date, line: lineName, id, name, hour: Number(hour), on: people });
+      }
+      return result;
+    }
+
+    // 여섯 승강장의 시간별 평균 승차 (05시–24시, 숫자 20개씩)
+    function averageByHour(rows, wanted) {
+      return STOPS.map((id) => {
+        const sum = Array(20).fill(0);
+        const count = Array(20).fill(0);
+        for (const row of rows) {
+          if (row.id !== id || !wanted(row)) continue;
+          sum[row.hour - 5] += row.on;
+          count[row.hour - 5] += 1;
+        }
+        return sum.map((value, i) => (count[i] ? Math.round(value / count[i]) : 0));
+      });
+    }
+
+    // 평소보다 가장 크게 튀는 날: 같은 역, 같은 날 종류의 하루 평균과 비교한다
+    function findSpecialDay(rows) {
+      const perDay = new Map();
+      for (const row of rows) {
+        const key = row.id + '|' + row.date;
+        perDay.set(key, (perDay.get(key) || 0) + row.on);
+      }
+      const usual = new Map();
+      for (const [key, people] of perDay) {
+        const [id, date] = key.split('|');
+        const group = id + isRestDay(date);
+        const old = usual.get(group) || { sum: 0, days: 0 };
+        usual.set(group, { sum: old.sum + people, days: old.days + 1 });
+      }
+      let best = { ratio: 0 };
+      for (const [key, people] of perDay) {
+        const [id, date] = key.split('|');
+        const { sum, days } = usual.get(id + isRestDay(date));
+        const ratio = people / (sum / days);
+        if (ratio > best.ratio) best = { ratio, id, date };
+      }
+      return best;
+    }
+
+    function makeGameData(rows, special) {
+      const stops = STOPS.map((id) => {
+        const row = rows.find((r) => r.id === id);
+        return { id, name: row.name, line: row.line };
+      });
+      const days = {
+        work: { title: '평일', on: averageByHour(rows, (r) => !isRestDay(r.date)) },
+        rest: { title: '쉬는 날', on: averageByHour(rows, (r) => isRestDay(r.date)) },
+        festival: { title: '불꽃놀이 날', on: averageByHour(rows, (r) => r.date === special.date) },
+      };
+      const list = Object.entries(days).map(([key, day]) => {
+        const table = day.on.map((hours) => '      [' + hours.join(', ') + '],').join('\n');
+        return `    ${key}: { title: '${day.title}', on: [\n${table}\n    ] },`;
+      });
+      return [
+        '// analyze.html이 만든 파일. 역마다 05시부터 24시까지 한 시간 평균 승차 인원',
+        'const GAME_DATA = {',
+        '  stops: [',
+        ...stops.map((s) => `    { id: '${s.id}', name: '${s.name}', line: '${s.line}' },`),
+        '  ],',
+        '  days: {',
+        ...list,
+        '  },',
+        '};',
+        '',
+      ].join('\n');
+    }
+
+    const $ = (id) => document.getElementById(id);
+    const comma = (n) => n.toLocaleString('ko-KR');
+    let output = '';
+
+    $('file').addEventListener('change', async () => {
+      const file = $('file').files[0];
+      if (!file) return;
+      $('message').textContent = '읽는 중…';
+      const data = readCsv(await file.text());
+      const stations = new Set(data.rows.map((row) => row.id)).size;
+      const lines = [
+        ['데이터 줄 수', data.count],
+        ['승차 합계', data.sum],
+        ['승차 빈칸', data.blanks],
+        ['역의 수 (역번호)', stations],
+        ['읽지 못한 줄', data.unreadable],
+        ['파일 끝 합계 줄의 승차', data.total ?? 0],
+      ];
+      $('checks').innerHTML = lines.map(([name, n]) => `<tr><th>${name}</th><td class="num">${comma(n)}</td></tr>`).join('');
+      $('message').textContent = data.sum === data.total
+        ? '승차 합계가 파일 끝의 합계와 같습니다. 나머지 숫자는 안내문과 맞춰 보세요.'
+        : '승차 합계가 파일 끝의 합계와 다릅니다. 이 결과를 쓰지 마세요.';
+
+      const special = findSpecialDay(data.rows);
+      const name = data.rows.find((row) => row.id === special.id).name;
+      $('special').textContent = `가장 튀는 날: ${special.date} ${name}역, 평소의 ${special.ratio.toFixed(1)}배`;
+      output = makeGameData(data.rows, special);
+      $('preview').textContent = output;
+      $('save').disabled = false;
+    });
+
+    $('save').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([output], { type: 'text/javascript' }));
+      link.download = 'game-data.js';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+  </script>
+</body>
+</html>

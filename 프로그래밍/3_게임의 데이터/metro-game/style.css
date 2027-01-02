@@ -1,0 +1,6 @@
+body { margin: 0 auto; padding: 20px 16px; max-width: 792px; background: #10161f; color: #e8eef6; font: 16px/1.6 system-ui, sans-serif; }
+h1 { margin: 0; font-size: 26px; }
+canvas { display: block; width: 100%; margin: 12px 0; border-radius: 12px; background: #182230; cursor: pointer; touch-action: manipulation; }
+button { font: inherit; font-weight: 700; margin-right: 6px; padding: 8px 16px; border: 0; border-radius: 8px; background: #2c3c52; color: inherit; cursor: pointer; }
+button.on { background: #4ccb8f; color: #0b1a12; }
+#result { font-size: 18px; font-weight: 700; }

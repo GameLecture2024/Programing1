@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>오션 앵글러 - 역사 선박·장비·어종 확장판</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div id="game-container">
+        <!-- 상단 상태바 -->
+        <header id="hud">
+            <div class="stat">💰 골드: <span id="gold-display">0</span> G</div>
+            <div class="stat">🧭 해역: <span id="zone-display">연안 (1단계)</span></div>
+            <div class="stat">🧺 어창: <span id="bag-display">0 / 5</span></div>
+        </header>
+
+        <!-- 퀘스트 진행 패널 -->
+        <section id="quest-bar">
+            <div class="quest-info">
+                <span class="badge">의뢰</span>
+                <strong id="quest-title">고대 항해의 시작</strong>: 
+                <span id="quest-desc">멸치(Anchovy) 2마리 낚기 (0/2)</span>
+            </div>
+            <button id="btn-quest-claim" class="hidden">🎁 보상 받기</button>
+        </section>
+
+        <!-- 메인 바다 및 배 화면 -->
+        <main id="ocean-view">
+            <div id="boat">⛵ <span id="boat-name">이집트 범선</span></div>
+            <div id="status-message">찌를 던져 낚시를 시작하세요!</div>
+
+            <!-- 1단계: 타이밍 챔질 게이지 -->
+            <div id="fishing-gauge-box" class="minigame-panel hidden">
+                <div class="panel-label">타이밍에 맞춰 [찌 던지기/챔질] 또는 [Space]를 누르세요!</div>
+                <div class="bar-track">
+                    <div id="target-zone"></div>
+                    <div id="gauge-bar"></div>
+                </div>
+            </div>
+
+            <!-- 2단계: 방향키 힘겨루기 (QTE) 패널 -->
+            <div id="struggle-box" class="minigame-panel hidden">
+                <div class="panel-label">🔥 물고기 힘겨루기! 표시된 방향키를 누르세요!</div>
+                <div id="qte-key-display">⬅️</div>
+                <div class="bar-track small">
+                    <div id="struggle-bar"></div>
+                </div>
+                <div class="sub-label">남은 시간: <span id="struggle-timer">0.0</span>초 | 진행도: <span id="struggle-count">0/0</span></div>
+            </div>
+
+            <!-- 3단계: 방해 요소(약탈자 연타) 경고 패널 -->
+            <div id="hazard-box" class="minigame-panel hazard-alert hidden">
+                <div id="hazard-title" class="panel-label">🦈 경고! 약탈자가 나타났습니다!</div>
+                <div class="hazard-instruction">[Space] 또는 아래 버튼을 빠르게 연타해 쫓아내세요!</div>
+                <div class="bar-track small">
+                    <div id="hazard-bar"></div>
+                </div>
+                <button id="btn-mash" type="button">⚡ 연타해서 쫓아내기! (<span id="mash-count">0/0</span>)</button>
+            </div>
+        </main>
+
+        <!-- 하단 컨트롤 패널 -->
+        <footer id="controls">
+            <button id="btn-cast">🎣 찌 던지기 (Space)</button>
+            <button id="btn-sell">💰 물고기 일괄 판매</button>
+            <button id="btn-zone">🧭 해역 이동</button>
+            <button id="btn-upgrade">🛠️ 다음 장비 구매</button>
+        </footer>
+    </div>
+
+    <!-- 모듈화된 스크립트 (데이터 -> 엔진 -> 메인) -->
+    <script src="js/gameData.js"></script>
+    <script src="js/gameEngine.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>

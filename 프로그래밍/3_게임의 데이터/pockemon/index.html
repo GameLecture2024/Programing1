@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>포켓몬 타임라인 브레이크 배틀 (Gen 1 & 2)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="mobile-frame">
+  <!-- Top Header -->
+  <header>
+    <div class="header-title">
+      <span class="badge-gen">GEN 1·2</span>
+      <span>타임라인 브레이크 배틀</span>
+    </div>
+    <div class="header-btns">
+      <button class="btn-mini" id="btn-open-data">JSON 데이터</button>
+      <button class="btn-mini" id="btn-restart">재시작</button>
+    </div>
+  </header>
+
+  <!-- ATB Timeline Bar -->
+  <section id="timeline-section">
+    <div class="timeline-header">
+      <span>⚡ 행동 타임라인 (Speed 비례 충전)</span>
+      <span id="atb-status-text">진행 중...</span>
+    </div>
+    <div class="timeline-track">
+      <div class="timeline-fill-guide"></div>
+      <div id="marker-player" class="atb-marker atb-player" style="left: 10%;">나</div>
+      <div id="marker-enemy" class="atb-marker atb-enemy" style="left: 10%;">적</div>
+    </div>
+  </section>
+
+  <!-- Main Battle Arena -->
+  <main id="arena">
+    <!-- Enemy Side -->
+    <div class="combatant-row enemy-row" id="enemy-zone">
+      <div class="hud-card">
+        <div class="hud-top">
+          <span class="poke-name" id="enemy-name">마기라스</span>
+          <div class="type-badges" id="enemy-types"></div>
+        </div>
+        <div class="hp-wrap">
+          <div class="hp-bar" id="enemy-hp-bar" style="width: 100%;"></div>
+        </div>
+        <div class="hp-text">
+          <span id="enemy-hp-val">235 / 235</span>
+          <span id="enemy-spe-val">SPE 61</span>
+        </div>
+        <div class="shield-row">
+          <span class="shield-label">🛡️ 실드</span>
+          <div class="shield-pips" id="enemy-shields"></div>
+        </div>
+        <div id="enemy-break-banner" class="break-banner" style="display:none;">💥 BREAK! 행동 캔슬 & 피해 1.5x</div>
+      </div>
+
+      <div class="sprite-box">
+        <div class="poke-avatar" id="enemy-avatar"></div>
+        <div class="poke-platform"></div>
+      </div>
+    </div>
+
+    <!-- Player Side -->
+    <div class="combatant-row player-row" id="player-zone">
+      <div class="hud-card">
+        <div class="hud-top">
+          <span class="poke-name" id="player-name">리자몽</span>
+          <div class="type-badges" id="player-types"></div>
+        </div>
+        <div class="hp-wrap">
+          <div class="hp-bar" id="player-hp-bar" style="width: 100%;"></div>
+        </div>
+        <div class="hp-text">
+          <span id="player-hp-val">185 / 185</span>
+          <span id="player-spe-val">SPE 100</span>
+        </div>
+        <div class="shield-row">
+          <span class="shield-label">🛡️ 실드</span>
+          <div class="shield-pips" id="player-shields"></div>
+        </div>
+        <div id="player-break-banner" class="break-banner" style="display:none;">💥 BREAK! 행동 불가 & 피해 1.5x</div>
+      </div>
+
+      <div class="sprite-box">
+        <div class="poke-avatar" id="player-avatar"></div>
+        <div class="poke-platform"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Battle Log -->
+  <div id="battle-log">
+    <span id="log-text">배틀 시작! 약점 타입으로 실드를 깎아 BREAK를 노리세요!</span>
+    <span id="turn-badge" class="turn-indicator">대기 중</span>
+  </div>
+
+  <!-- Thumb Zone Controls -->
+  <section id="controls">
+    <div class="moves-grid" id="moves-container"></div>
+    <div class="party-bar" id="party-container"></div>
+  </section>
+
+  <!-- JSON Schema & Data Extensibility Modal -->
+  <div id="data-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span>📦 Data-Driven 확장 스키마 (로컬 모듈)</span>
+        <button class="btn-mini" id="btn-close-data">닫기</button>
+      </div>
+      <p class="modal-desc">
+        <b>gameData.js</b>의 <code>POKEMON_DB</code>와 <code>MOVES_DB</code>에 객체만 추가하면 엔진 코드 수정 없이 신규 세대 포켓몬과 기술이 즉시 전투에 반영됩니다.
+      </p>
+      <div class="json-viewer" id="json-preview"></div>
+      <button class="btn-primary" id="btn-add-gen3">+ 테스트: 3세대 나무킹(Sceptile) 런타임 추가</button>
+    </div>
+  </div>
+
+  <!-- Game Result Modal -->
+  <div id="result-modal" class="modal-overlay">
+    <div class="modal-box modal-center">
+      <h2 id="result-title">승리!</h2>
+      <p id="result-desc"></p>
+      <button class="btn-primary" id="btn-result-restart">새 배틀 시작하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 로컬 실행(file://) 호환 순서 로드: 데이터 -> 전투 엔진 -> UI 매니저 -->
+<script src="gameData.js"></script>
+<script src="battleEngine.js"></script>
+<script src="uiManager.js"></script>
+</body>
+</html>

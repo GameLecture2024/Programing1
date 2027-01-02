@@ -1,0 +1,255 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+body {
+  overflow: hidden;
+  background-color: #090d16;
+  color: #e2e8f0;
+}
+
+#game-container {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+#hud-top {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  z-index: 10;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+.status-card {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid #38bdf8;
+  border-radius: 10px;
+  padding: 12px 16px;
+  width: 300px;
+  box-shadow: 0 0 15px rgba(56, 189, 248, 0.25);
+  backdrop-filter: blur(4px);
+}
+
+.target-card {
+  border-color: #f43f5e;
+  box-shadow: 0 0 15px rgba(244, 63, 94, 0.25);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 15px;
+}
+
+.badge {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: bold;
+  background: #334155;
+}
+
+.attr-vaccine { background: #0284c7; color: #fff; }
+.attr-data { background: #16a34a; color: #fff; }
+.attr-virus { background: #dc2626; color: #fff; }
+.attr-free { background: #9333ea; color: #fff; }
+
+.bar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.bar-group label {
+  width: 30px;
+  font-weight: bold;
+  color: #94a3b8;
+}
+
+.bar-bg {
+  flex: 1;
+  height: 10px;
+  background: #1e293b;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  transition: width 0.15s ease-out;
+}
+
+.hp-fill { background: linear-gradient(90deg, #22c55e, #4ade80); }
+.enemy-hp-fill { background: linear-gradient(90deg, #e11d48, #fb7185); }
+.evo-fill { background: linear-gradient(90deg, #f59e0b, #fde047); width: 0%; }
+
+.wave-info {
+  text-align: center;
+  background: rgba(15, 23, 42, 0.8);
+  padding: 8px 24px;
+  border-radius: 20px;
+  border: 1px solid #475569;
+}
+
+.wave-title {
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: #38bdf8;
+}
+
+#wave-text {
+  font-size: 20px;
+  font-weight: 800;
+}
+
+#score-text {
+  font-size: 13px;
+  color: #fbbf24;
+}
+
+#hud-bottom {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.controls-guide {
+  display: flex;
+  gap: 16px;
+  background: rgba(15, 23, 42, 0.75);
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+kbd {
+  background: #334155;
+  border: 1px solid #64748b;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 11px;
+  margin-right: 2px;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.action-btn {
+  position: relative;
+  overflow: hidden;
+  background: #1e293b;
+  color: #f8fafc;
+  border: 2px solid #38bdf8;
+  border-radius: 8px;
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  min-width: 155px;
+  transition: transform 0.1s, box-shadow 0.2s;
+}
+
+.action-btn:hover:not(.disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+}
+
+.action-btn.special {
+  border-color: #f97316;
+}
+
+.action-btn.evolve {
+  border-color: #eab308;
+  background: linear-gradient(135deg, #422006, #713f12);
+  box-shadow: 0 0 18px rgba(234, 179, 8, 0.6);
+}
+
+.action-btn.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.key-hint {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.cd-overlay {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 0%;
+  background: rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+
+.starter-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 23, 42, 0.85);
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.starter-btn {
+  background: #334155;
+  color: #e2e8f0;
+  border: 1px solid #475569;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.starter-btn.active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  font-weight: bold;
+}
+
+#overlay-banner {
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+  font-size: 32px;
+  font-weight: 900;
+  color: #fde047;
+  text-shadow: 0 0 20px rgba(234, 179, 8, 0.9), 0 4px 10px #000;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+.hidden {
+  opacity: 0;
+}
